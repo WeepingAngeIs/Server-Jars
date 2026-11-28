@@ -84,7 +84,9 @@ public final class MenuCheck {
         for (Horse horse : HORSES) {
             String json = Files.readString(ORIGINAL.resolve(horse.name() + ".json"));
             try {
-                TexturedModel.Companion.from(json).create().bakeRoot();
+                // The convenience wrapper logs and returns null on bad input.
+                // Use its actual Gson so the control can check the exact exception.
+                TexturedModel.Companion.getGSON().fromJson(json, TexturedModel.class).create().bakeRoot();
                 require(horse.parts == 0, "Original model unexpectedly baked: " + horse.name());
                 record("Published " + horse.name() + " baked successfully");
             } catch (com.google.gson.JsonParseException ex) {
