@@ -60,7 +60,10 @@ public final class MenuCheck {
         var horse = HORSES.get(mountIndex);
         mounting = server.submit(() -> {
             var player = server.getPlayerList().getPlayer(uuid);
+            var previous = player.getVehicle();
             player.stopRiding();
+            if (previous instanceof com.cobblemon.mod.common.entity.pokemon.PokemonEntity oldMount)
+                oldMount.getPokemon().recall();
             player.setGameMode(GameType.SURVIVAL);
             var level = player.serverLevel();
             var pos = player.blockPosition().atY(190);
@@ -262,16 +265,19 @@ public final class MenuCheck {
                     var entity=(com.cobblemon.mod.common.entity.pokemon.PokemonEntity)mc.player.getVehicle();
                     require(entity != null, "Rider dismounted");
                     int t=++ridingTicks;
-                    mc.options.keyJump.setDown(t==3 || t>=6);
                     var context=entity.getRidingController().getContext();
                     if (context!=null && context.getStyle()==com.cobblemon.mod.common.api.riding.RidingStyle.AIR) flew=true;
+                    // Allow send-out and the transition to LAND to finish before double-tapping Jump.
+                    int tap = (t - 25) % 35;
+                    mc.options.keyJump.setDown(flew || t >= 25 && (tap == 3 || tap >= 6 && tap < 19));
                     if (flew && entity.getY()>ground+3) {
                         mc.options.keyJump.setDown(false);
                         record("Winged " + HORSES.get(mountIndex).species + " entered AIR and climbed " + (entity.getY()-ground) + " blocks with its rider");
                         ridingTicks=0;
                         if (++mountIndex < 4) { mount(mc); step(Stage.MOUNT); }
                         else { mc.setScreen(new Gallery()); step(Stage.FINISH); }
-                    } else require(t<180, "Failed takeoff: AIR=" + flew + " dy=" + (entity.getY()-ground));
+                    } else require(t<220, "Failed takeoff: AIR=" + flew + " dy=" + (entity.getY()-ground)
+                            + " ground=" + entity.onGround() + " screen=" + mc.screen);
                 }
                 case FINISH -> {
                     capture = "variants";
