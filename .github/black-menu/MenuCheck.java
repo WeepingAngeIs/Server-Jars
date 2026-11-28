@@ -52,6 +52,7 @@ public final class MenuCheck {
     private boolean flew;
     private double ground;
     private CompletableFuture<Void> mounting;
+    private java.util.UUID sentOut;
 
     private void mount(Minecraft mc) {
         var server = mc.getSingleplayerServer();
@@ -74,10 +75,8 @@ public final class MenuCheck {
             require(pokemon.getForm().getName().equalsIgnoreCase("Winged"), "Wrong form " + pokemon.getForm().getName());
             com.cobblemon.mod.common.Cobblemon.INSTANCE.getStorage().getParty(player).add(pokemon);
             var entity = pokemon.sendOut(level,player.position(),null, e -> kotlin.Unit.INSTANCE);
-            entity.refreshRiding();
-            require(entity.tryRidingPokemon(player) && player.getVehicle()==entity, "Could not mount " + horse.species);
-            require(entity.getRidingController().getBehaviours().containsKey(air), "No native flight controller");
-            record("Mounted owned Winged " + horse.species + " using Cobblemon's riding interaction");
+            sentOut=entity.getUUID();
+            require(entity.getRideProp().getBehaviours().containsKey(air), "No native flight settings");
         });
     }
     private Stage stage = Stage.TITLE;
@@ -238,9 +237,24 @@ public final class MenuCheck {
                 case MOUNT -> {
                     if (!mounting.isDone()) return;
                     mounting.join();
-                    if (!(mc.player.getVehicle() instanceof com.cobblemon.mod.common.entity.pokemon.PokemonEntity entity)) {
-                        require(++ridingTicks < 180, "Client did not receive mount"); return;
+                    if (!(mc.player.getVehicle() instanceof com.cobblemon.mod.common.entity.pokemon.PokemonEntity entity)
+                        || !entity.getUUID().equals(sentOut)) {
+                        int attempt=++ridingTicks;
+                        var server=mc.getSingleplayerServer();
+                        var uuid=mc.player.getUUID();
+                        mounting=server.submit(() -> {
+                            var rider=server.getPlayerList().getPlayer(uuid);
+                            var horse=(com.cobblemon.mod.common.entity.pokemon.PokemonEntity)rider.serverLevel().getEntity(sentOut);
+                            require(horse!=null, "Sent-out horse disappeared");
+                            if (rider.getVehicle()!=horse && horse.tickCount>=15 && horse.isRideableFor(rider))
+                                require(horse.tryRidingPokemon(rider), "Ride interaction rejected");
+                            require(attempt<150,"Mount timed out: seats="+horse.getSeats().size()+" owner="+(horse.getOwner()==rider)
+                                +" distance="+horse.distanceTo(rider)+" beam="+horse.getBeamMode()+" controller="+horse.getRidingController()
+                                +" platform="+horse.getPlatform()+" ground="+horse.onGround());
+                        });
+                        return;
                     }
+                    record("Mounted owned Winged " + HORSES.get(mountIndex).species + " using Cobblemon's riding interaction");
                     ground=entity.getY(); ridingTicks=0; flew=false;
                     step(Stage.FLY);
                 }
