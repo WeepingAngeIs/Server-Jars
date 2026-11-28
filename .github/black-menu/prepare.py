@@ -61,6 +61,7 @@ def main():
                                      "renderDistance:3\nsimulationDistance:5\nmaxFps:45\n"
                                      "enableVsync:false\npauseOnLostFocus:false\nguiScale:2\n")
     (game / "config/fml.toml").write_text("earlyWindowControl = false\n")
+    (game / "config/unyieldingquests-common.toml").write_text('[tutorial]\nshow_on_join=false\n')
     src = HARNESS / "src/main"
     shutil.copytree(template / "src/main/resources", src / "resources")
     (src / "java").mkdir()

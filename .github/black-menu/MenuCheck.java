@@ -262,6 +262,8 @@ public final class MenuCheck {
                     step(Stage.FLY);
                 }
                 case FLY -> {
+                    if (mc.screen != null && mc.screen.getClass().getSimpleName().equals("TutorialScreen"))
+                        mc.setScreen(null);
                     var entity=(com.cobblemon.mod.common.entity.pokemon.PokemonEntity)mc.player.getVehicle();
                     require(entity != null, "Rider dismounted");
                     int t=++ridingTicks;
