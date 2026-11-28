@@ -1,0 +1,54 @@
+name: Unyielding title screen and horse models
+on:
+  push:
+    branches: [fix/unyielding-black-menu-1.2.3]
+permissions:
+  contents: read
+jobs:
+  client:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+          cache-dependency-path: unyielding-quests/*.gradle
+      - name: Assemble the repair from the public 1.2.2 file
+        run: python3 .github/black-menu/prepare.py
+      - name: Open the menus, reload resources, and render all eight appearances
+        env:
+          LIBGL_ALWAYS_SOFTWARE: 'true'
+          ALSOFT_DRIVERS: 'null'
+        run: |
+          set -euo pipefail
+          cd dist/black-menu/harness
+          timeout -k 15s 24m xvfb-run -a -s '-screen 0 1280x720x24' bash ../../../unyielding-quests/gradlew --console=plain --max-workers=2 runClient > ../client.log 2>&1 || { tail -100 ../client.log; exit 1; }
+          test -f ../receipts/passed.txt || { tail -120 ../client.log; exit 1; }
+          if grep -E 'Unable to load model cobblemon:(rapidash_emo|glastrier_winged|spectrier_winged|ponyta_emo)|Failed to (load model file with identifier .*(_emo|_winged)\.geo|reload resource packs)|Caught error loading resourcepacks' game/logs/latest.log; then exit 1; fi
+          python3 -m pip install --quiet --target "$RUNNER_TEMP/menu-pixels" Pillow==11.3.0
+          PYTHONPATH="$RUNNER_TEMP/menu-pixels" python3 ../../../.github/black-menu/pixels.py ../receipts
+      - name: Save the tested JAR
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Unyielding-1.2.3
+          path: dist/black-menu/harness/libs/Unyielding-1.2.3.jar
+          if-no-files-found: error
+          retention-days: 14
+      - name: Save menus, models and runtime evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: title-screen-checks
+          path: |
+            dist/black-menu/receipts
+            dist/black-menu/client.log
+            dist/black-menu/harness/game/logs/latest.log
+            dist/black-menu/harness/game/crash-reports
+          if-no-files-found: warn
+          retention-days: 14
