@@ -1,7 +1,7 @@
-name: Unyielding pack title screen and horse models
+name: Winged horse riding and pack menu
 on:
   push:
-    branches: [fix/unyielding-black-menu-1.2.3]
+    branches: [feat/winged-horse-riding]
 permissions:
   contents: read
 jobs:
@@ -19,7 +19,13 @@ jobs:
           java-version: '21'
           cache: gradle
           cache-dependency-path: unyielding-quests/*.gradle
-      - name: Assemble the repair from the public 1.2.2 file
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: Unyielding-1.2.3
+          run-id: 46199660326
+          github-token: ${{ github.token }}
+          path: dist/old-winged
+      - name: Assemble winged mounts on the verified title-screen repair
         run: python3 .github/black-menu/prepare.py
       - name: Open the menus, reload resources, and render all eight appearances
         env:

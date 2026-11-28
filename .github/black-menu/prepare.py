@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / "combined-unyielding"))
 sys.path.insert(0, str(ROOT / "combined-unyielding/models"))
 import prepare_smoke
 import repair_122
+import winged_riding
 import pack_menu
 
 
@@ -29,7 +30,6 @@ def main():
     old = DIST / "Unyielding-1.2.2.jar"
     prepare_smoke.download("https://mediafilez.forgecdn.net/files/9878/365/Unyielding-1.2.2.jar", old)
     candidate = libs / "Unyielding-1.2.3.jar"
-    repair_122.repair(old, candidate)
     broken = DIST / "original-models"
     broken.mkdir()
     with zipfile.ZipFile(old) as original:
@@ -44,6 +44,8 @@ def main():
         data = prepare_smoke.download(file["url"], libs / Path(file["filename"]).name)
         assert hashlib.sha512(data).hexdigest() == file["hashes"]["sha512"]
     pack_menu.prepare(prepare_smoke.download, DIST, game, libs, receipts)
+    winged_riding.build(ROOT / "dist/old-winged/Unyielding-1.2.3.jar",
+                        next(libs.glob("Cobblemon-neoforge-*.jar")), candidate)
     template = ROOT / "combined-unyielding/smoke-harness"
     shutil.copy2(template / "settings.gradle", HARNESS / "settings.gradle")
     build = (template / "build.gradle").read_text().replace("21.1.255", "21.1.249").replace("file('run')", "file('game')")

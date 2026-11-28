@@ -46,7 +46,40 @@ public final class MenuCheck {
     private static final Path OUT = Path.of(System.getProperty("menu.receipts"));
     private static final Path ORIGINAL = Path.of(System.getProperty("menu.original"));
     private final StringBuilder results = new StringBuilder();
-    private enum Stage { TITLE, OPTIONS, BACK, RELOAD, WORLD, MODELS, FINISH, DONE }
+    private enum Stage { TITLE, OPTIONS, BACK, RELOAD, WORLD, MODELS, MOUNT, FLY, FINISH, DONE }
+    private int mountIndex = 2;
+    private int ridingTicks;
+    private boolean flew;
+    private double ground;
+    private CompletableFuture<Void> mounting;
+
+    private void mount(Minecraft mc) {
+        var server = mc.getSingleplayerServer();
+        var uuid = mc.player.getUUID();
+        var horse = HORSES.get(mountIndex);
+        mounting = server.submit(() -> {
+            var player = server.getPlayerList().getPlayer(uuid);
+            player.stopRiding();
+            player.setGameMode(GameType.SURVIVAL);
+            var level = player.serverLevel();
+            var pos = player.blockPosition().atY(190);
+            for (int x=-5; x<=5; x++) for (int z=-5; z<=5; z++)
+                level.setBlockAndUpdate(pos.offset(x, -1, z), net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
+            player.teleportTo(pos.getX()+.5, 190, pos.getZ()+.5);
+            var props = com.cobblemon.mod.common.api.pokemon.PokemonProperties.Companion;
+            var base = props.parse(horse.species).create();
+            var air = com.cobblemon.mod.common.api.riding.RidingStyle.AIR;
+            require(base.getForm().getRiding()==null || !base.getForm().getRiding().getBehaviours().containsKey(air), "Base horse gained flight");
+            var pokemon = props.parse(horse.species + " winged").create();
+            require(pokemon.getForm().getName().equalsIgnoreCase("Winged"), "Wrong form " + pokemon.getForm().getName());
+            com.cobblemon.mod.common.Cobblemon.INSTANCE.getStorage().getParty(player).add(pokemon);
+            var entity = pokemon.sendOut(level,player.position(),null, e -> kotlin.Unit.INSTANCE);
+            entity.refreshRiding();
+            require(entity.tryRidingPokemon(player) && player.getVehicle()==entity, "Could not mount " + horse.species);
+            require(entity.getRidingController().getBehaviours().containsKey(air), "No native flight controller");
+            record("Mounted owned Winged " + horse.species + " using Cobblemon's riding interaction");
+        });
+    }
     private Stage stage = Stage.TITLE;
     private int delay = 12;
     private int captureFrames;
@@ -198,8 +231,33 @@ public final class MenuCheck {
                         checkAppearance(mc, horse, false);
                         checkAppearance(mc, horse, true);
                     }
-                    mc.setScreen(new Gallery());
-                    step(Stage.FINISH);
+                    mc.setScreen(null);
+                    mount(mc);
+                    step(Stage.MOUNT);
+                }
+                case MOUNT -> {
+                    if (!mounting.isDone()) return;
+                    mounting.join();
+                    if (!(mc.player.getVehicle() instanceof com.cobblemon.mod.common.entity.pokemon.PokemonEntity entity)) {
+                        require(++ridingTicks < 180, "Client did not receive mount"); return;
+                    }
+                    ground=entity.getY(); ridingTicks=0; flew=false;
+                    step(Stage.FLY);
+                }
+                case FLY -> {
+                    var entity=(com.cobblemon.mod.common.entity.pokemon.PokemonEntity)mc.player.getVehicle();
+                    require(entity != null, "Rider dismounted");
+                    int t=++ridingTicks;
+                    mc.options.keyJump.setDown(t==3 || t>=6);
+                    var context=entity.getRidingController().getContext();
+                    if (context!=null && context.getStyle()==com.cobblemon.mod.common.api.riding.RidingStyle.AIR) flew=true;
+                    if (flew && entity.getY()>ground+3) {
+                        mc.options.keyJump.setDown(false);
+                        record("Winged " + HORSES.get(mountIndex).species + " entered AIR and climbed " + (entity.getY()-ground) + " blocks with its rider");
+                        ridingTicks=0;
+                        if (++mountIndex < 4) { mount(mc); step(Stage.MOUNT); }
+                        else { mc.setScreen(new Gallery()); step(Stage.FINISH); }
+                    } else require(t<180, "Failed takeoff: AIR=" + flew + " dy=" + (entity.getY()-ground));
                 }
                 case FINISH -> {
                     capture = "variants";
