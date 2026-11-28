@@ -54,7 +54,9 @@ def main():
     build = build[:begin] + """            programArguments.addAll('--username', 'MenuCheck', '--width', '1280', '--height', '720')
             systemProperty 'menu.receipts', file('../receipts').absolutePath
             systemProperty 'menu.original', file('../original-models').absolutePath""" + build[end:]
-    (HARNESS / "build.gradle").write_text(build)
+    with zipfile.ZipFile(next(libs.glob("kotlinforforge-*-all.jar"))) as kotlin:
+        (HARNESS / "kotlin-stdlib.jar").write_bytes(kotlin.read("META-INF/jarjar/kotlin-stdlib-2.4.0.jar"))
+    (HARNESS / "build.gradle").write_text(build + "\ndependencies { compileOnly files('kotlin-stdlib.jar') }\n")
     (game / "options.txt").write_text("version:3955\nonboardAccessibility:false\ntutorialStep:none\n"
                                      "renderDistance:3\nsimulationDistance:5\nmaxFps:45\n"
                                      "enableVsync:false\npauseOnLostFocus:false\nguiScale:2\n")
