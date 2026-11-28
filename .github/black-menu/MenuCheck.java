@@ -52,6 +52,7 @@ public final class MenuCheck {
     private int captureFrames;
     private String capture;
     private CompletableFuture<Void> reload;
+    private final boolean packMenu = Files.exists(OUT.resolve("pack-menu.txt"));
 
     public MenuCheck() {
         NeoForge.EVENT_BUS.addListener(this::tick);
@@ -142,8 +143,10 @@ public final class MenuCheck {
             switch (stage) {
                 case TITLE -> {
                     if (!(mc.screen instanceof TitleScreen title)) return;
-                    button(title, "menu.singleplayer");
-                    button(title, "menu.options");
+                    if (!packMenu) {
+                        button(title, "menu.singleplayer");
+                        button(title, "menu.options");
+                    }
                     checkOriginal();
                     checkRegistered();
                     capture = "title-startup";
@@ -151,7 +154,14 @@ public final class MenuCheck {
                     step(Stage.OPTIONS);
                 }
                 case OPTIONS -> {
-                    button(mc.screen, "menu.options").onPress();
+                    if (packMenu) {
+                        // Location of mc_titlescreen_options_button in the shipped title layout.
+                        var title = mc.screen;
+                        title.mouseClicked(107, 261, 0);
+                        title.mouseReleased(107, 261, 0);
+                    } else {
+                        button(mc.screen, "menu.options").onPress();
+                    }
                     require(mc.screen.getClass().getSimpleName().equals("OptionsScreen"), "Options did not open");
                     capture = "options";
                     step(Stage.BACK);
@@ -166,7 +176,7 @@ public final class MenuCheck {
                     if (!reload.isDone()) return;
                     reload.join();
                     require(mc.screen instanceof TitleScreen, "Lost title after reload");
-                    button(mc.screen, "menu.singleplayer");
+                    if (!packMenu) button(mc.screen, "menu.singleplayer");
                     checkRegistered();
                     capture = "title-reloaded";
                     record("Options opened, returned to title and an explicit resource reload completed");

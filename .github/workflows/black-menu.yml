@@ -1,4 +1,4 @@
-name: Unyielding title screen and horse models
+name: Unyielding pack title screen and horse models
 on:
   push:
     branches: [fix/unyielding-black-menu-1.2.3]

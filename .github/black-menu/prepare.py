@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / "combined-unyielding"))
 sys.path.insert(0, str(ROOT / "combined-unyielding/models"))
 import prepare_smoke
 import repair_122
+import pack_menu
 
 
 def main():
@@ -42,6 +43,7 @@ def main():
         file = next((f for f in meta["files"] if f["primary"]), meta["files"][0])
         data = prepare_smoke.download(file["url"], libs / Path(file["filename"]).name)
         assert hashlib.sha512(data).hexdigest() == file["hashes"]["sha512"]
+    pack_menu.prepare(prepare_smoke.download, DIST, game, libs, receipts)
     template = ROOT / "combined-unyielding/smoke-harness"
     shutil.copy2(template / "settings.gradle", HARNESS / "settings.gradle")
     build = (template / "build.gradle").read_text().replace("21.1.255", "21.1.249").replace("file('run')", "file('game')")
