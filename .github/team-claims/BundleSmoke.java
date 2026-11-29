@@ -66,8 +66,9 @@ public final class BundleSmoke {
         var guide = com.google.gson.JsonParser.parseString(Files.readString(file)).getAsJsonObject();
         require(guide.get("schema_version").getAsInt() == 3, "Existing guide was not upgraded");
         var quest = dev.unyielding.quests.quest.QuestManager.file.quests.get(0x0CC82D42835D8A32L);
-        require(quest != null && quest.desc.contains("Custom server quest note.") && quest.desc.stream().anyMatch(s -> s.contains("&bTeams"))
-                && quest.desc.stream().noneMatch(s -> s.contains("/oparties")), "Installed quest's stock tip or custom wording is wrong");
+        require(quest != null && quest.desc.stream().anyMatch(s -> s.contains("&bTeams"))
+                && quest.desc.stream().noneMatch(s -> s.contains("/oparties")), "Claim quest does not teach Teams");
+        require(quest.desc.contains("Custom server quest note.") == opac, "Expected custom wording only for the external quest book");
     }
     private void tick(ServerTickEvent.Post event) {
         if (done) return;

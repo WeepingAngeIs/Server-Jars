@@ -66,4 +66,6 @@ lines = lang.read_bytes().splitlines()
 index, = [i for i, line in enumerate(lines) if b"your claim's party settings apply" in line]
 lines[index:index + 1] = [(dist / "old-claim-tip.txt").read_bytes(), b'\t\t"Custom server quest note."']
 lang.write_bytes(b"\n".join(lines) + b"\n")
-(config / "unyieldingquests-common.toml").write_text("[tutorial]\nshow_on_join=false\n")
+source = "config_folder" if mode == "with" else "builtin"
+(config / "unyieldingquests-common.toml").write_text(
+    f'[quests]\nquest_book_source="{source}"\n[tutorial]\nshow_on_join=false\n')
