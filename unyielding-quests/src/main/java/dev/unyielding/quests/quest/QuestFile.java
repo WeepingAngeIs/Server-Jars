@@ -818,6 +818,12 @@ public final class QuestFile {
             q.title = text(lang.get("quest." + qid + ".title"));
             q.subtitle = lines(lang.get("quest." + qid + ".quest_subtitle"));
             q.desc = lines(lang.get("quest." + qid + ".quest_desc"));
+            if (q.id == 0x0CC82D42835D8A32L) {
+                // Older packs already copied this stock tip into their editable quest language file.
+                java.util.Collections.replaceAll(q.desc,
+                        "&fUse the command &b/oparties create &fto create a party then &b/oparties member invite player &fto trust someone into your claim.",
+                        "&fOpen &bTeams &fin your inventory, create a party and invite your friend. Once they accept, your claim's party settings apply to them.");
+            }
             List<Object> deps = Snbt.list(qm, "dependencies");
             q.deps = new long[deps.size()];
             for (int i = 0; i < deps.size(); i++) q.deps[i] = parseId(deps.get(i));

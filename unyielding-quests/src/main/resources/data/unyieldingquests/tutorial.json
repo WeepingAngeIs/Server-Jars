@@ -107,7 +107,7 @@
     {
       "id": "friends",
       "title": "Play together",
-      "description": "Open your inventory and click Teams to play together. Your Unyielding party can share quests and access to claimed land. Send a teleport request before visiting a friend.",
+      "description": "Open your inventory and click Teams to play together. Your party can share quest progress when the server enables it. Send a teleport request before visiting a friend.",
       "entries": [
         {
           "command": "tpa player",

@@ -53,4 +53,17 @@ shutdown = (root / "unyielding-quests/src/main/java/dev/unyielding/quests/devtes
 config = harness / "run-server/config"
 (config / "unyieldingquests").mkdir(parents=True)
 shutil.copy2(dist / "old-guide.json", config / "unyieldingquests/tutorial.json")
+quest_dir = config / "unyieldingquests/quests"
+with ZipFile(candidate) as archive:
+    for name in archive.namelist():
+        if name.startswith("defaultquests/") and not name.endswith("/"):
+            path = quest_dir / name.removeprefix("defaultquests/")
+            assert path.resolve().is_relative_to(quest_dir.resolve())
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(archive.read(name))
+lang = quest_dir / "lang/en_us.snbt"
+lines = lang.read_bytes().splitlines()
+index, = [i for i, line in enumerate(lines) if b"your claim's party settings apply" in line]
+lines[index:index + 1] = [(dist / "old-claim-tip.txt").read_bytes(), b'\t\t"Custom server quest note."']
+lang.write_bytes(b"\n".join(lines) + b"\n")
 (config / "unyieldingquests-common.toml").write_text("[tutorial]\nshow_on_join=false\n")

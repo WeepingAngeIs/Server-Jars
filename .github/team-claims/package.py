@@ -15,6 +15,7 @@ result = dist / name
 prefix = "dev/unyielding/quests/"
 added = {prefix + "team/" + cls + ".class" for cls in ("ClaimPartyIntegration", "OpenPacTeams")}
 changed = {prefix + "tutorial/" + cls + ".class" for cls in ("TutorialContent", "TutorialManager")}
+changed.add(prefix + "quest/QuestFile.class")
 changed.update(("data/unyieldingquests/tutorial.json", "defaultquests/lang/en_us.snbt"))
 with ZipFile(base) as old, ZipFile(module) as build, ZipFile(result, "w") as out:
     assert not added.intersection(old.namelist())
@@ -37,6 +38,7 @@ with ZipFile(base) as old, ZipFile(result) as new:
     assert len(a) == len(b) and len(differences) == 1
     assert b"/oparties" in differences[0][0] and b"Teams" in differences[0][1]
     (dist / "old-guide.json").write_bytes(old.read("data/unyieldingquests/tutorial.json"))
+    (dist / "old-claim-tip.txt").write_bytes(differences[0][0])
 (dist / "package.json").write_text(json.dumps({
     "jar": name, "sha256": hashlib.sha256(result.read_bytes()).hexdigest(), "size": result.stat().st_size,
     "added": sorted(added), "changed": sorted(changed)

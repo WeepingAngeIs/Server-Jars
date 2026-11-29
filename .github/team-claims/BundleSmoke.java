@@ -61,6 +61,9 @@ public final class BundleSmoke {
         require(Files.exists(file.resolveSibling("tutorial.json.before-team-claims")), "Existing guide backup missing");
         var guide = com.google.gson.JsonParser.parseString(Files.readString(file)).getAsJsonObject();
         require(guide.get("schema_version").getAsInt() == 3, "Existing guide was not upgraded");
+        var quest = dev.unyielding.quests.quest.QuestManager.file.quests.get(0x0CC82D42835D8A32L);
+        require(quest != null && quest.desc.contains("Custom server quest note.") && quest.desc.stream().anyMatch(s -> s.contains("&bTeams"))
+                && quest.desc.stream().noneMatch(s -> s.contains("/oparties")), "Installed quest's stock tip or custom wording is wrong");
     }
     private void tick(ServerTickEvent.Post event) throws Exception {
         if (done) return;

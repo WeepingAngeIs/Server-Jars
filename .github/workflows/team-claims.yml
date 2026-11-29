@@ -30,7 +30,7 @@ jobs:
         run: |
           python3 .github/scripts/fetch-build-dependencies.py
           cd unyielding-quests
-          bash gradlew --console=plain --max-workers=2 jar test --tests dev.unyielding.quests.tutorial.TutorialContentTest
+          bash gradlew --console=plain --max-workers=2 -I ../.github/optional-controls/probe.gradle jar test --tests dev.unyielding.quests.tutorial.TutorialContentTest
       - name: Preserve and compare the cumulative JAR
         run: python3 .github/team-claims/package.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -40,6 +40,7 @@ jobs:
             dist/team-claims/Unyielding-1.2.3.jar
             dist/team-claims/package.json
             dist/team-claims/old-guide.json
+            dist/team-claims/old-claim-tip.txt
           if-no-files-found: error
           retention-days: 14
   multiplayer:
