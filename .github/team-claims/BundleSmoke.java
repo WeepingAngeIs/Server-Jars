@@ -20,9 +20,13 @@ public final class BundleSmoke {
     public BundleSmoke() { NeoForge.EVENT_BUS.addListener(this::tick); }
     static Path control(String file) { return Path.of("/tmp/uq-team-claims", phase, file); }
     static void require(boolean ok, String detail) { if (!ok) throw new AssertionError(detail); }
-    static void fail(Throwable error) throws Exception {
+    static void fail(Throwable error) {
         error.printStackTrace();
-        Files.writeString(Path.of(System.getenv("UQ_RESULT_FILE")), "failed: " + error + "\n");
+        try {
+            Files.writeString(Path.of(System.getenv("UQ_RESULT_FILE")), "failed: " + error + "\n");
+        } catch (java.io.IOException failure) {
+            throw new java.io.UncheckedIOException(failure);
+        }
     }
     private static void advance(String message) throws Exception {
         Files.writeString(control("checks.txt"), message + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
@@ -65,7 +69,7 @@ public final class BundleSmoke {
         require(quest != null && quest.desc.contains("Custom server quest note.") && quest.desc.stream().anyMatch(s -> s.contains("&bTeams"))
                 && quest.desc.stream().noneMatch(s -> s.contains("/oparties")), "Installed quest's stock tip or custom wording is wrong");
     }
-    private void tick(ServerTickEvent.Post event) throws Exception {
+    private void tick(ServerTickEvent.Post event) {
         if (done) return;
         var server = event.getServer();
         var owner = server.getPlayerList().getPlayerByName("Dev");
