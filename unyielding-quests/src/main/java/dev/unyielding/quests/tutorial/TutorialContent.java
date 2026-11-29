@@ -8,12 +8,15 @@ import com.google.gson.GsonBuilder;
 import com.mojang.brigadier.tree.CommandNode;
 
 import java.nio.charset.StandardCharsets;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** Validated editable help and a bounded, permission-aware command catalog. */
@@ -37,47 +40,78 @@ public record TutorialContent(List<Page> pages) {
     private static final Set<String> RANK_COMMANDS = Set.of("crafting", "anvil", "smithing", "stonecutter",
             "enderchest", "trashcan", "near", "hat", "nick", "pc", "healpokemon", "checkspawn");
 
-    /** Upgrade old generated help once, preserving custom pages, wording and explicit rank rules. */
+    private static final Map<String, String> OLD_CLAIM_COMMANDS = Map.of(
+            "oparties create", "team gui", "oparties member invite player", "team invite player",
+            "oparties join", "team join team");
+    private static final Set<String> OLD_PARTY_HELP = Set.of(
+            "Create a party for Open Parties and Claims.", "Invite a player to your claims party.",
+            "Invite a player to your claims party. You must be the party owner or a moderator.",
+            "Accept your most recent claims party invitation.", "Open your quest team's settings and invitations.",
+            "Create a quest party.", "Invite someone to your quest party.",
+            "Join a quest party that invited you or accepts new members.");
+
     public static String migrateLegacy(String json) {
+        try (var stream = TutorialContent.class.getResourceAsStream("/data/unyieldingquests/tutorial.json")) {
+            if (stream == null) throw new IllegalStateException("Packaged player guide is missing.");
+            return migrateLegacy(json, parse(new String(stream.readAllBytes(), StandardCharsets.UTF_8)));
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
+    }
+
+    /** Upgrade generated help in place, retaining local entries, wording and explicit rank rules. */
+    static String migrateLegacy(String json, TutorialContent defaults) {
         JsonObject root = JsonParser.parseString(json).getAsJsonObject();
-        if (root.has("schema_version") && root.get("schema_version").getAsInt() >= 2) return json;
+        int version = root.has("schema_version") ? root.get("schema_version").getAsInt() : 1;
+        if (version >= 3) return json;
         for (JsonElement value : array(root, "pages", 16)) {
             JsonObject page = value.getAsJsonObject();
+            String id = string(page, "id", 40);
+            Page template = defaults.pages().stream().filter(p -> p.id().equals(id)).findFirst().orElse(null);
             JsonArray entries = array(page, "entries", 32);
+            boolean hasTeamMenu = false;
             for (int i = entries.size() - 1; i >= 0; i--) {
                 JsonObject entry = entries.get(i).getAsJsonObject();
                 String command = string(entry, "command", 160);
-                if (command.equals("oparties about")) {
+                if (version < 2 && command.equals("oparties about")) {
                     entries.remove(i);
                     continue;
                 }
-                if (command.equals("oparties member invite player") &&
-                        "Invite a player to your claims party.".equals(string(entry, "description", 600))) {
-                    entry.addProperty("description", "Invite a player to your claims party. You must be the party owner or a moderator.");
+                if (template != null && (id.equals("claims") || id.equals("friends"))) {
+                    String target = id.equals("claims") ? OLD_CLAIM_COMMANDS.getOrDefault(command, command) : command;
+                    Entry replacement = template.entries().stream().filter(e -> e.command().equals(target)).findFirst().orElse(null);
+                    if (replacement != null) {
+                        if (!target.equals(command)) {
+                            entry.addProperty("command", target);
+                            entry.addProperty("usage", replacement.usage());
+                        }
+                        if (OLD_PARTY_HELP.contains(string(entry, "description", 600))) {
+                            entry.addProperty("description", replacement.description());
+                        }
+                    }
+                    hasTeamMenu |= target.equals("team gui");
                 }
-                if (RANK_COMMANDS.contains(command.split(" ", 2)[0]) && !entry.has("required_ranks")) {
+                if (version < 2 && RANK_COMMANDS.contains(command.split(" ", 2)[0]) && !entry.has("required_ranks")) {
                     entry.add("required_ranks", new JsonArray());
                 }
             }
-            if ("claims".equals(string(page, "id", 40))) {
-                boolean found = false;
-                for (JsonElement entry : entries) {
-                    if ("oparties member invite player".equals(entry.getAsJsonObject().get("command").getAsString())) found = true;
-                }
-                if (!found) {
-                    JsonObject invite = new JsonObject();
-                    invite.addProperty("command", "oparties member invite player");
-                    invite.addProperty("usage", "/oparties member invite <player>");
-                    invite.addProperty("description", "Invite a player to your claims party. You must be the party owner or a moderator.");
-                    entries.add(invite);
-                }
+            if (version < 2 && id.equals("claims") && template != null && !hasTeamMenu && entries.size() < 32) {
+                Entry menu = template.entries().stream().filter(e -> e.command().equals("team gui")).findFirst().orElseThrow();
+                JsonObject item = new JsonObject();
+                item.addProperty("command", menu.command());
+                item.addProperty("usage", menu.usage());
+                item.addProperty("description", menu.description());
+                entries.add(item);
             }
             String description = string(page, "description", 600);
-            page.addProperty("description", description.replace(
+            if (template != null && (id.equals("claims") && description.equals("Open Parties and Claims manages protected land and its own party membership. Check your claim settings before letting other players build at your base.")
+                    || id.equals("friends") && description.equals("Send a teleport request before visiting a friend. A quest party can share quest progress and rewards."))) {
+                page.addProperty("description", template.description());
+            } else if (version < 2) page.addProperty("description", description.replace(
                     "J opens it, and the Premier Ball button in your inventory opens the same book.",
                     "Open your inventory and click the Poke Ball at the top-left to open it."));
         }
-        root.addProperty("schema_version", 2);
+        root.addProperty("schema_version", 3);
         return new GsonBuilder().setPrettyPrinting().create().toJson(root) + "\n";
     }
 

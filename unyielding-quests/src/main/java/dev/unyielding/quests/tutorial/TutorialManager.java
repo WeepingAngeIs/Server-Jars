@@ -33,6 +33,9 @@ import java.util.Set;
 public final class TutorialManager {
     private static final String DEFAULT_RESOURCE = "/data/unyieldingquests/tutorial.json";
     private static final Path CONFIG = FMLPaths.CONFIGDIR.get().resolve("unyieldingquests/tutorial.json");
+    private static final Map<String, String> TEAM_CONTROLS = Map.of(
+            "team gui", "Inventory → Teams", "team create name", "Teams → Create party",
+            "team invite player", "Teams → Invite", "team join team", "Teams → Join → Accept");
     private static final Map<UUID, Boolean> PENDING = new LinkedHashMap<>();
     private static final Set<UUID> DELIVERED = new java.util.HashSet<>();
     private static TutorialContent content = new TutorialContent(List.of());
@@ -81,12 +84,12 @@ public final class TutorialManager {
                 throw new IOException("Tutorial JSON exceeds 128 KB.");
             }
             String saved = Files.readString(CONFIG, StandardCharsets.UTF_8);
-            String upgraded = TutorialContent.migrateLegacy(saved);
+            String upgraded = TutorialContent.migrateLegacy(saved, packaged);
             TutorialContent.LoadResult result = TutorialContent.parseOrFallback(upgraded, content);
             content = result.content();
             if (result.error() != null) throw new IOException(result.error());
             if (!saved.equals(upgraded)) {
-                Path backup = CONFIG.resolveSibling("tutorial.json.before-1.1.2");
+                Path backup = CONFIG.resolveSibling("tutorial.json.before-team-claims");
                 if (!Files.exists(backup)) Files.copy(CONFIG, backup);
                 Path temporary = Files.createTempFile(CONFIG.getParent(), "tutorial-upgrade-", ".json");
                 try {
@@ -197,16 +200,18 @@ public final class TutorialManager {
         CompoundTag result = new CompoundTag();
         ListTag pages = new ListTag();
         for (TutorialContent.Page page : content.pages()) {
+            if ("claims".equals(page.id()) && !ModList.get().isLoaded("openpartiesandclaims")
+                    && page.entries().stream().anyMatch(e -> e.command().equals("oclaims claim"))) continue;
             ListTag entries = new ListTag();
             for (TutorialContent.Entry entry : page.entries()) {
-                boolean partyInvite = "oparties member invite player".equals(entry.command());
-                boolean accessible = partyInvite
-                        ? TutorialContent.registeredExecutable(root, entry.command())
-                        : TutorialContent.available(root, source, entry.command());
-                if (entry.visibleTo(ranks) && accessible) {
+                if (!entry.visibleTo(ranks)) continue;
+                String control = ("claims".equals(page.id()) || "friends".equals(page.id()))
+                        ? TEAM_CONTROLS.get(entry.command()) : null;
+                boolean accessible = TutorialContent.available(root, source, entry.command());
+                if (control != null || accessible) {
                     String description = commandDescription(entry.usage(), entry.description());
-                    entries.add(entryTag(entry.usage(), description));
-                    approved.putIfAbsent(entry.usage(), description);
+                    entries.add(entryTag(control == null ? entry.usage() : control, description));
+                    if (accessible) approved.putIfAbsent(entry.usage(), description);
                 }
             }
             if (entries.isEmpty()) continue;
@@ -215,7 +220,7 @@ public final class TutorialManager {
             item.putString("title", page.title());
             String description = page.description();
             if ("friends".equals(page.id()) && !Config.SHARE_QUEST_PROGRESS.get()) {
-                description = "Send a teleport request before visiting a friend. Parties support chat and invitations; quest progress stays personal on this server.";
+                description = "Open your inventory and click Teams to invite friends. Quest progress stays personal on this server.";
             }
             item.putString("description", description);
             item.put("entries", entries);

@@ -156,11 +156,11 @@ public final class TutorialAccessServerSmoke {
                 Files.writeString(config, legacy.toString());
                 require(TutorialManager.reload(), "Legacy guide migration failed");
                 JsonObject migrated = JsonParser.parseString(Files.readString(config)).getAsJsonObject();
-                require(migrated.get("schema_version").getAsInt() == 2, "Legacy schema version was not advanced");
+                require(migrated.get("schema_version").getAsInt() == 3, "Legacy schema version was not advanced");
                 require(migrated.get("custom_note").getAsString().equals("keep this administrator note"), "Migration lost custom fields");
                 require(migrated.getAsJsonArray("pages").get(0).getAsJsonObject().get("title").getAsString().equals("Custom claims title"), "Migration lost custom title");
                 Set<String> migratedUsages = allUsages(TutorialManager.payload(player));
-                require(migratedUsages.contains("/oparties member invite <player>") && !migratedUsages.contains("/oparties about"), "Migrated guide did not replace party information with invitation command");
+                require(migratedUsages.contains("Inventory → Teams") && !migratedUsages.contains("/oparties about"), "Migrated guide did not explain the Teams menu");
                 require(!migratedUsages.contains("/crafting"), "Migration left a rank-only legacy tool visible");
                 String bookDescription = migrated.getAsJsonArray("pages").get(1).getAsJsonObject().get("description").getAsString();
                 require(bookDescription.contains("inventory") && bookDescription.contains("top-left") && !bookDescription.contains("J opens"), "Migration retained obsolete quest-book opening instructions");

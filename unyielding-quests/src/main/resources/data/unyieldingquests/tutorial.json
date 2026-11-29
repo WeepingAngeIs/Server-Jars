@@ -107,7 +107,7 @@
     {
       "id": "friends",
       "title": "Play together",
-      "description": "Send a teleport request before visiting a friend. A quest party can share quest progress and rewards.",
+      "description": "Open your inventory and click Teams to play together. Your Unyielding party can share quests and access to claimed land. Send a teleport request before visiting a friend.",
       "entries": [
         {
           "command": "tpa player",
@@ -132,22 +132,22 @@
         {
           "command": "team gui",
           "usage": "/team gui",
-          "description": "Open your quest team's settings and invitations."
+          "description": "Open Teams. You can also click the Teams button in your inventory."
         },
         {
           "command": "team create name",
           "usage": "/team create <name>",
-          "description": "Create a quest party."
+          "description": "In Teams, enter a party name and click Create party."
         },
         {
           "command": "team invite player",
           "usage": "/team invite <player>",
-          "description": "Invite someone to your quest party."
+          "description": "Owners and officers can enter an online player's name in Teams and click Invite."
         },
         {
           "command": "team join team",
           "usage": "/team join <team>",
-          "description": "Join a quest party that invited you or accepts new members."
+          "description": "Open Teams, select Join, then click Accept beside the party that invited you."
         },
         {
           "command": "team info",
@@ -169,7 +169,7 @@
     {
       "id": "claims",
       "title": "Protect your base",
-      "description": "Open Parties and Claims manages protected land and its own party membership. Check your claim settings before letting other players build at your base.",
+      "description": "Open Parties and Claims recognizes your Unyielding party. Once a friend joins, your claim settings decide what they can build or use. Leaving or being removed ends access through that party. Turn on Anyone can join only if you want to share with everyone who joins.",
       "entries": [
         {
           "command": "oclaims claim",
@@ -182,19 +182,19 @@
           "description": "Remove your claim from the current chunk."
         },
         {
-          "command": "oparties create",
-          "usage": "/oparties create",
-          "description": "Create a party for Open Parties and Claims."
+          "command": "team gui",
+          "usage": "/team gui",
+          "description": "Open your inventory and click Teams. Enter a party name and click Create party."
         },
         {
-          "command": "oparties member invite player",
-          "usage": "/oparties member invite <player>",
-          "description": "Invite a player to your claims party. You must be the party owner or a moderator."
+          "command": "team invite player",
+          "usage": "/team invite <player>",
+          "description": "In Teams, enter your friend's player name and click Invite while they're online."
         },
         {
-          "command": "oparties join",
-          "usage": "/oparties join",
-          "description": "Accept your most recent claims party invitation."
+          "command": "team join team",
+          "usage": "/team join <team>",
+          "description": "Your friend opens Teams, clicks Join, then Accept. One invitation covers the party and its claim access."
         }
       ]
     },
@@ -305,5 +305,5 @@
       ]
     }
   ],
-  "schema_version": 2
+  "schema_version": 3
 }

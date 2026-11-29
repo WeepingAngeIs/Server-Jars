@@ -45,11 +45,31 @@ class TutorialContentTest {
         TutorialContent guide = TutorialContent.parse(upgraded);
         assertEquals("My claims", guide.pages().getFirst().title());
         assertEquals("Custom description", guide.pages().getFirst().description());
-        assertEquals("oparties member invite player", guide.pages().getFirst().entries().getFirst().command());
+        assertEquals("team gui", guide.pages().getFirst().entries().getFirst().command());
         assertEquals("Custom crafting text", guide.pages().get(1).entries().getFirst().description());
         assertEquals(List.of(), guide.pages().get(1).entries().getFirst().requiredRanks());
         assertEquals(List.of("vip_plus"), guide.pages().get(1).entries().get(1).requiredRanks());
         assertEquals(upgraded, TutorialContent.migrateLegacy(upgraded));
+    }
+
+    @Test
+    void existingClaimGuideMigratesOnceAndKeepsCustomRules() {
+        String old = """
+                {"schema_version":2,"pages":[{"id":"claims","title":"Our land","description":"Local rules","entries":[
+                  {"command":"oparties create","usage":"/oparties create","description":"Create a party for Open Parties and Claims."},
+                  {"command":"oparties member invite player","usage":"/oparties member invite <player>","description":"Ask first.","required_ranks":["member"]},
+                  {"command":"oclaims claim","usage":"/oclaims claim","description":"Local claim rules."}]}]}
+                """;
+        String migrated = TutorialContent.migrateLegacy(old);
+        var page = TutorialContent.parse(migrated).pages().getFirst();
+        assertEquals("Our land", page.title());
+        assertEquals("Local rules", page.description());
+        assertTrue(page.entries().getFirst().description().contains("Teams"));
+        assertEquals(new TutorialContent.Entry("team invite player", "/team invite <player>", "Ask first.", List.of("member")), page.entries().get(1));
+        assertEquals("Local claim rules.", page.entries().get(2).description());
+        assertEquals(migrated, TutorialContent.migrateLegacy(migrated));
+        String future = old.replace("\"schema_version\":2", "\"schema_version\":4");
+        assertEquals(future, TutorialContent.migrateLegacy(future));
     }
 
     @Test
@@ -164,7 +184,9 @@ class TutorialContentTest {
                     .anyMatch(entry -> entry.command().equals("tutorial") && entry.usage().equals("/tutorial")));
             var entries = content.pages().stream().flatMap(page -> page.entries().stream()).toList();
             assertFalse(entries.stream().anyMatch(entry -> entry.command().equals("oparties about")));
-            assertTrue(entries.stream().anyMatch(entry -> entry.command().equals("oparties member invite player")));
+            assertFalse(entries.stream().anyMatch(entry -> entry.command().startsWith("oparties ")));
+            assertTrue(content.pages().stream().filter(p -> p.id().equals("claims")).flatMap(p -> p.entries().stream())
+                    .anyMatch(e -> e.command().equals("team join team") && e.description().contains("Accept")));
             assertTrue(entries.stream().filter(entry -> Set.of("crafting", "pc", "healpokemon")
                     .contains(entry.command())).allMatch(entry -> !entry.visibleTo(Set.of())));
             assertTrue(content.pages().getFirst().description().contains("inventory"));

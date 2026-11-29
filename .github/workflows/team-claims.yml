@@ -1,0 +1,98 @@
+name: Teams menu and claim access
+on:
+  push:
+    branches: [feat/teams-claim-access]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+          cache-dependency-path: unyielding-quests/*.gradle
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: Unyielding-1.2.3
+          run-id: 46203042589
+          github-token: ${{ github.token }}
+          path: dist/team-claims/base
+      - name: Compile the party integration and check guide upgrades
+        run: |
+          python3 .github/scripts/fetch-build-dependencies.py
+          cd unyielding-quests
+          bash gradlew --console=plain --max-workers=2 jar test --tests dev.unyielding.quests.tutorial.TutorialContentTest
+      - name: Preserve and compare the cumulative JAR
+        run: python3 .github/team-claims/package.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: team-claims-build
+          path: |
+            dist/team-claims/Unyielding-1.2.3.jar
+            dist/team-claims/package.json
+            dist/team-claims/old-guide.json
+          if-no-files-found: error
+          retention-days: 14
+  multiplayer:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        opac: [with, without]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+          cache-dependency-path: unyielding-quests/*.gradle
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: team-claims-build
+          path: dist/team-claims
+      - name: Open Teams on two ordinary player accounts
+        env:
+          OPAC_MODE: ${{ matrix.opac }}
+          UQ_PACKAGED_JAIL_SMOKE: '1'
+          UQ_RESULT_FILE: /tmp/uq-team-claims-result
+          LIBGL_ALWAYS_SOFTWARE: 'true'
+          ALSOFT_DRIVERS: 'null'
+        run: |
+          set -euo pipefail
+          python3 .github/team-claims/prepare.py "$OPAC_MODE"
+          chmod +x unyielding-quests/gradlew
+          phases=("$OPAC_MODE")
+          if [[ "$OPAC_MODE" == with ]]; then phases+=(restart); fi
+          for phase in "${phases[@]}"; do
+            export CLAIM_PHASE="$phase"
+            mkdir -p "/tmp/uq-team-claims/$phase"
+            bash .github/scripts/meeting-two-player.sh
+            cp -a dist/packaged-smoke/jail-player-logs "dist/team-claims/$phase-logs"
+          done
+      - name: Save multiplayer results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: team-claims-${{ matrix.opac }}-opac
+          path: |
+            /tmp/uq-team-claims/*/checks.txt
+            /tmp/uq-team-claims-result
+            dist/team-claims/*-logs/*.log
+            dist/packaged-smoke/jail-player-logs/*.log
+            dist/packaged-harness/run-server/crash-reports
+          if-no-files-found: warn
+          retention-days: 14

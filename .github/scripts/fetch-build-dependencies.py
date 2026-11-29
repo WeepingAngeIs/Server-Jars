@@ -1,4 +1,4 @@
-"""Fetch the three compile-only JARs, verifying their published checksums."""
+"""Fetch compile-only JARs, verifying their published checksums."""
 import hashlib
 import sys
 from pathlib import Path
@@ -6,6 +6,12 @@ import urllib.request
 
 
 DEPENDENCIES = [
+    (
+        "opac.jar",
+        "https://cdn.modrinth.com/data/gF3BGWvG/versions/yWmXD7GW/open-parties-and-claims-neoforge-1.21.1-0.33.0.jar",
+        "sha512",
+        "646fd9796ef2dfd1132e22aacf1a417639233d90fb7eb862a718badfed955d54714c88327b7ddc651f98cd5b7d2a80e8c91233d2232680d4998fdd10ef392ffb",
+    ),
     (
         "cobblemon.jar",
         "https://cdn.modrinth.com/data/MdwFAVRL/versions/xsVHrAsY/Cobblemon-neoforge-1.8.4%2B1.21.1.jar",

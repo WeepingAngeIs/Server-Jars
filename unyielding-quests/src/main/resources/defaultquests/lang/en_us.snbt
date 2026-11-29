@@ -725,7 +725,7 @@
 	quest.0C881E3E588A7098.title: "&dZygarde"
 	quest.0CC82D42835D8A32.quest_desc: [
 		"&fThis pack uses &bOpen Parties and Claims&f. Press &eM &fto open your map and right click an area to &dclaim selected &farea."
-		"&fUse the command &b/oparties create &fto create a party then &b/oparties member invite player &fto trust someone into your claim."
+		"&fOpen &bTeams &fin your inventory, create a party and invite your friend. Once they accept, your claim's party settings apply to them."
 	]
 	quest.0CC82D42835D8A32.quest_subtitle: "&7Protect builds and share access deliberately"
 	quest.0CC82D42835D8A32.title: "&aProtect Your Base"
