@@ -26,16 +26,19 @@ public final class ClientChecks {
         String action = Files.readString(request);
         if (action.equals(sent) || action.isBlank()) return;
         try {
+            String button = action.split(" ")[1];
+            boolean invitation = button.equals("Accept") || button.equals("Decline");
             if (!action.equals(opened)) {
                 mc.setScreen(new InventoryScreen(mc.player));
                 if (!click(mc, "Teams", false)) throw new AssertionError("Inventory Teams button missing");
                 if (!(mc.screen instanceof TeamScreen)) throw new AssertionError("Teams button did not open Teams");
+                // Teams remembers the last tab, including Join after accepting an invite.
+                if (!invitation && !click(mc, "Team", false)) throw new AssertionError("Team tab missing");
                 opened = action;
             }
-            String button = action.split(" ")[1];
             if (button.equals("Create") && !type(mc, "Party name", "Garden")) return;
             if (button.equals("Invite") && !type(mc, "Player name", "Visitor")) return;
-            if (button.equals("Accept") || button.equals("Decline")) click(mc, "Join (", true);
+            if (invitation) click(mc, "Join (", true);
             if (!click(mc, button.equals("Create") ? "Create party" : button, false)) return;
             sent = action;
             Files.writeString(BundleSmoke.control(player + ".ack"), action);
