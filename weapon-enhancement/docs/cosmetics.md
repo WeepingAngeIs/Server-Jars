@@ -28,7 +28,7 @@ upgrade state or permanent unlock.
 - **+12:** the same subtle sweep, with a small burst of visible electrical sparks
   approximately every three seconds.
 - **+13:** the sweep and sparks, plus a small persistent-looking aura around the
-  held weapon and short, sampled electrical zigzags along its nearby axis. Rare
+  held weapon and short, connected electrical zigzag lines along its nearby axis. Rare
   styles have a fuller pattern within exactly the same hard particle ceiling.
 
 The shine follows the actual rendered item mesh, including ordinary modded item
@@ -54,18 +54,30 @@ the +7-and-higher shine override. Ordinary items and +0-to-+6 weapons retain van
 rendering. Minecraft's Decreased particles setting also uses Reduced particle
 scheduling, while Minimal suppresses enhancement particles entirely.
 
+The accent sprites are deliberately tiny, including in the first-person camera;
+the +13 electrical silhouette comes from thin connected line geometry rather
+than oversized spark sprites. Resting third-person sword accents extend outward
+along the blade instead of rising toward the player's shoulder.
+
 The default global cap is **32 emitted particles per client tick**, shared by all
 weapons and players, with a hard configurable ceiling of 64. Every weapon has an
 additional immutable **24-per-tick** ceiling. Reduced mode is capped at 12 per
 client tick. Only the nearest four visible players within 16 blocks are considered
 by default. Particles live for at most nine ticks and stop spawning in menus or
-while paused. Changing the local preference never sends a gameplay action.
+while paused. Connected arcs live for at most **six ticks**. At most **eight arcs**
+exist at once, each with no more than **17 line segments**, and the global drawing
+cap is **96 segments per frame** (**24 in Reduced mode**). The line geometry uses
+the same tier, cadence, visibility and Off gates as the particles. First-person
+effects are hidden with the weapon when Minecraft's Hide GUI/F1 option is active.
+Changing the local preference never sends a gameplay action.
 
 ## Verification boundaries
 
 `EffectSchedule` is deterministic and has no client dependencies. Hosted tests can
 check tier gates, Full/Reduced/Off, stable seed phase, and per-weapon limits directly.
 `WeaponEffects.diagnostics()` exposes actual client emission totals by effect type
-and the maximum seen in one tick for the hosted graphical smoke test. A real client
+and the maximum seen in one tick, plus actually submitted connected arc segments,
+for the hosted graphical smoke test. Captures retain the native first-person
+weapon and HUD. A real client
 still needs to confirm the renderer integration and visual readability; successful
 schedule tests alone are not a screenshot or a full modpack compatibility result.

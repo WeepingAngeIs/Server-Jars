@@ -1,9 +1,12 @@
 package dev.anya.enhancement.client;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.anya.enhancement.core.EnhancementData;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.ParticleStatus;
 import net.minecraft.client.particle.Particle;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.world.InteractionHand;
@@ -15,6 +18,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -34,13 +38,21 @@ public final class WeaponEffects {
     private static long sparkParticles;
     private static long auraParticles;
     private static long arcParticles;
+    private static long renderedArcSegments;
     private static int maximumParticlesInTick;
+    private static final int ARC_LIFETIME = 6;
+    private static final int MAX_ACTIVE_ARCS = 8;
+    private static final int MAX_ARC_SEGMENTS_PER_FRAME = 96;
+    private static final List<Arc> ARCS = new ArrayList<>();
 
     public record Diagnostics(long emittedParticles, long sparkParticles,
-                              long auraParticles, long arcParticles, int maximumParticlesInTick) {}
+                              long auraParticles, long arcParticles, int maximumParticlesInTick,
+                              long renderedArcSegments) {}
 
     private record Palette(float r, float g, float b, float r2, float g2, float b2) {}
-    private record Anchor(Vec3 base, Vec3 axis, Vec3 side, Vec3 cross) {}
+    private record Anchor(Vec3 base, Vec3 axis, Vec3 side, Vec3 cross, double length) {}
+    private record Arc(Player player, InteractionHand hand, long start, long seed,
+                       String style, int points, double phase) {}
 
     private WeaponEffects() {}
 
@@ -56,6 +68,9 @@ public final class WeaponEffects {
     @SubscribeEvent
     public static void tick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || ClientEffectsConfig.mode() == EffectSchedule.Mode.OFF) ARCS.clear();
+        else ARCS.removeIf(arc -> arc.player.level() != mc.level
+                || mc.level.getGameTime() - arc.start >= ARC_LIFETIME);
         if (mc.player == null || mc.level == null || mc.isPaused() || mc.screen != null
                 || ClientEffectsConfig.mode() == EffectSchedule.Mode.OFF) return;
 
@@ -87,6 +102,7 @@ public final class WeaponEffects {
 
     private static void held(Minecraft mc, Player player, InteractionHand hand, EffectSchedule.Mode mode) {
         if (remaining <= 0) return;
+        if (player == mc.player && mc.options.hideGui && mc.options.getCameraType().isFirstPerson()) return;
         ItemStack stack = player.getItemInHand(hand);
         int tier = EnhancementData.level(stack);
         if (tier < 7) return;
@@ -99,37 +115,103 @@ public final class WeaponEffects {
         Palette palette = palette(style);
         double spin = Math.floorMod(tick, 720) * 0.12 + Math.floorMod(seed, 628) / 100.0;
 
-        // The arc is a sampled zigzag following the short weapon-side axis.
-        // Rare variants add a brighter alternating branch without widening it
-        // across the crosshair or increasing the per-weapon hard budget.
-        for (int i = 0; i < frame.arcPoints() && remaining > 0; i++) {
-            double along = i / (double) Math.max(1, frame.arcPoints() - 1);
-            double zig = (i % 2 == 0 ? -1 : 1) * (0.026 + 0.016 * Math.sin(spin + i * 1.7));
-            Vec3 at = anchor.base.add(anchor.axis.scale(along * 0.7))
-                    .add(anchor.side.scale(zig)).add(anchor.cross.scale(0.018 * Math.cos(i * 2.3 + spin)));
-            if (emit(mc, ParticleTypes.END_ROD, at, Vec3.ZERO, palette, i % 2 != 0, 0.48F, 6)) arcParticles++;
+        // Tiny pinpoints mark a genuinely connected thin line, rather than a
+        // column of large billboard sprites close to the first-person camera.
+        int arcPoints = Math.min(frame.arcPoints(), remaining);
+        if (arcPoints >= 2) {
+            ARCS.removeIf(arc -> arc.player == player && arc.hand == hand);
+            if (ARCS.size() < MAX_ACTIVE_ARCS)
+                ARCS.add(new Arc(player, hand, tick, seed, style, arcPoints, spin));
+        }
+        for (int i = 0; i < arcPoints && remaining > 0; i++) {
+            Vec3 at = arcPoint(anchor, i, arcPoints, spin);
+            if (emit(mc, ParticleTypes.END_ROD, at, Vec3.ZERO, palette, i % 2 != 0, 0.025F, ARC_LIFETIME)) arcParticles++;
         }
         for (int i = 0; i < frame.auraPoints() && remaining > 0; i++) {
             double angle = spin + i * Math.PI * 2 / frame.auraPoints();
-            double along = 0.18 + 0.42 * i / Math.max(1.0, frame.auraPoints() - 1.0);
-            double radius = "aurora".equals(style) ? 0.105 : 0.08;
+            double along = anchor.length * (0.15 + 0.75 * i / Math.max(1.0, frame.auraPoints() - 1.0));
+            double radius = "aurora".equals(style) ? 0.040 : 0.030;
             Vec3 at = anchor.base.add(anchor.axis.scale(along))
                     .add(anchor.side.scale(Math.cos(angle) * radius))
                     .add(anchor.cross.scale(Math.sin(angle) * radius));
-            if (emit(mc, ParticleTypes.END_ROD, at, Vec3.ZERO, palette, i % 2 != 0, 0.40F, 9)) auraParticles++;
+            if (emit(mc, ParticleTypes.END_ROD, at, Vec3.ZERO, palette, i % 2 != 0, 0.035F, 9)) auraParticles++;
         }
         for (int i = 0; i < frame.sparks() && remaining > 0; i++) {
             double angle = spin + i * 2.4;
-            Vec3 at = anchor.base.add(anchor.axis.scale(0.3 + 0.08 * i));
-            Vec3 motion = anchor.side.scale(Math.cos(angle) * 0.018)
-                    .add(anchor.cross.scale(Math.sin(angle) * 0.018));
-            if (emit(mc, ParticleTypes.ELECTRIC_SPARK, at, motion, palette, i % 2 != 0, 0.55F, 8)) sparkParticles++;
+            Vec3 at = anchor.base.add(anchor.axis.scale(anchor.length * (0.40 + 0.12 * i)));
+            Vec3 motion = anchor.side.scale(Math.cos(angle) * 0.006)
+                    .add(anchor.cross.scale(Math.sin(angle) * 0.006));
+            if (emit(mc, ParticleTypes.ELECTRIC_SPARK, at, motion, palette, i % 2 != 0, 0.080F, 8)) sparkParticles++;
         }
         for (int i = 0; i < frame.motes() && remaining > 0; i++) {
-            Vec3 at = anchor.base.add(anchor.axis.scale(0.2 + i * 0.12));
-            emit(mc, ParticleTypes.END_ROD, at, new Vec3(0, 0.006, 0), palette,
-                    i % 2 != 0, 0.30F, 8);
+            Vec3 at = anchor.base.add(anchor.axis.scale(anchor.length * (0.25 + i * 0.18)));
+            emit(mc, ParticleTypes.END_ROD, at, new Vec3(0, 0.003, 0), palette,
+                    i % 2 != 0, 0.040F, 8);
         }
+    }
+
+    @SubscribeEvent
+    public static void drawArcs(RenderLevelStageEvent event) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES || ARCS.isEmpty()) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.level == null || mc.screen != null || mc.isPaused()
+                || ClientEffectsConfig.mode() == EffectSchedule.Mode.OFF
+                || mc.options.particles().get() == ParticleStatus.MINIMAL) return;
+        boolean reduced = ClientEffectsConfig.mode() == EffectSchedule.Mode.REDUCED
+                || mc.options.particles().get() == ParticleStatus.DECREASED;
+        int remainingSegments = reduced ? 24 : MAX_ARC_SEGMENTS_PER_FRAME;
+        long now = mc.level.getGameTime();
+        float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false);
+        Vec3 eye = event.getCamera().getPosition();
+        var buffers = mc.renderBuffers().bufferSource();
+        var type = RenderType.lines();
+        VertexConsumer vertices = buffers.getBuffer(type);
+        PoseStack.Pose pose = event.getPoseStack().last();
+        for (Arc arc : ARCS) {
+            if (remainingSegments <= 0) break;
+            Player player = arc.player;
+            if (player.level() != mc.level || !player.isAlive() || player.isInvisibleTo(mc.player)
+                    || player.isSpectator() || player.distanceToSqr(mc.player) > ClientEffectsConfig.distance() * ClientEffectsConfig.distance()) continue;
+            if (player != mc.player && !mc.player.hasLineOfSight(player)) continue;
+            if (player == mc.player && mc.options.hideGui && mc.options.getCameraType().isFirstPerson()) continue;
+            ItemStack held = player.getItemInHand(arc.hand);
+            if (EnhancementData.level(held) < 13 || EnhancementData.cosmeticSeed(held) != arc.seed
+                    || !EnhancementData.style(held).equals(arc.style)) continue;
+            double age = now - arc.start + partial;
+            if (age < 0 || age >= ARC_LIFETIME) continue;
+            Anchor anchor = anchor(mc, player, arc.hand);
+            Palette palette = palette(arc.style);
+            int points = Math.min(arc.points, reduced ? 7 : 18);
+            float alpha = (float) (0.85 * (1.0 - age / ARC_LIFETIME));
+            Vec3 prior = arcPoint(anchor, 0, points, arc.phase).subtract(eye);
+            for (int i = 1; i < points && remainingSegments > 0; i++, remainingSegments--) {
+                Vec3 at = arcPoint(anchor, i, points, arc.phase).subtract(eye);
+                line(vertices, pose, prior, at, palette, i % 2 != 0, alpha);
+                renderedArcSegments++;
+                prior = at;
+            }
+        }
+        // Only flush our line layer; do not disturb unrelated buffered geometry.
+        buffers.endBatch(type);
+    }
+
+    private static Vec3 arcPoint(Anchor anchor, int index, int count, double phase) {
+        double along = index / (double) Math.max(1, count - 1);
+        double zig = (index % 2 == 0 ? -1 : 1) * (0.010 + 0.006 * Math.sin(phase + index * 1.7));
+        return anchor.base.add(anchor.axis.scale(along * anchor.length))
+                .add(anchor.side.scale(zig)).add(anchor.cross.scale(0.006 * Math.cos(index * 2.3 + phase)));
+    }
+
+    private static void line(VertexConsumer out, PoseStack.Pose pose, Vec3 start, Vec3 end,
+                             Palette color, boolean secondary, float alpha) {
+        Vec3 normal = end.subtract(start).normalize();
+        float red = 0.55F + 0.45F * (secondary ? color.r2 : color.r);
+        float green = 0.55F + 0.45F * (secondary ? color.g2 : color.g);
+        float blue = 0.55F + 0.45F * (secondary ? color.b2 : color.b);
+        out.addVertex(pose.pose(), (float) start.x, (float) start.y, (float) start.z)
+                .setColor(red, green, blue, alpha).setNormal(pose, (float) normal.x, (float) normal.y, (float) normal.z);
+        out.addVertex(pose.pose(), (float) end.x, (float) end.y, (float) end.z)
+                .setColor(red, green, blue, alpha).setNormal(pose, (float) normal.x, (float) normal.y, (float) normal.z);
     }
 
     /**
@@ -149,22 +231,27 @@ public final class WeaponEffects {
                 && mc.options.getCameraType().isFirstPerson();
         Vec3 base;
         Vec3 axis;
+        double length;
         if (firstPerson) {
-            base = player.getEyePosition().add(forward.scale(0.62))
-                    .add(right.scale(sign * 0.30)).add(up.scale(-0.31));
-            axis = up.scale(0.9).add(forward.scale(0.25)).add(right.scale(sign * 0.15)).normalize();
+            base = player.getEyePosition().add(forward.scale(0.72))
+                    .add(right.scale(sign * 0.38)).add(up.scale(-0.40));
+            axis = up.scale(0.95).add(forward.scale(0.15)).add(right.scale(sign * -0.10)).normalize();
+            length = 0.46;
         } else {
             Vec3 horizontal = new Vec3(forward.x, 0, forward.z);
             if (horizontal.lengthSqr() < 0.001) horizontal = new Vec3(0, 0, 1);
             horizontal = horizontal.normalize();
-            base = player.position().add(0, player.getBbHeight() * 0.57, 0)
-                    .add(horizontal.scale(0.25)).add(right.scale(sign * 0.31));
-            axis = WORLD_UP.scale(0.82).add(horizontal.scale(0.25)).normalize();
+            base = player.position().add(0, player.getBbHeight() * 0.50, 0)
+                    .add(horizontal.scale(0.03)).add(right.scale(sign * 0.34));
+            // The vanilla resting sword extends outward from the hand, rather
+            // than vertically toward the holder's shoulder.
+            axis = right.scale(sign * 0.94).add(horizontal.scale(0.18)).add(WORLD_UP.scale(-0.05)).normalize();
+            length = 0.70;
         }
         Vec3 side = axis.cross(forward);
         if (side.lengthSqr() < 0.001) side = right;
         side = side.normalize();
-        return new Anchor(base, axis, side, axis.cross(side).normalize());
+        return new Anchor(base, axis, side, axis.cross(side).normalize(), length);
     }
 
     private static boolean emit(Minecraft mc, ParticleOptions type, Vec3 at, Vec3 motion,
@@ -197,6 +284,6 @@ public final class WeaponEffects {
 
     public static Diagnostics diagnostics() {
         return new Diagnostics(emittedParticles, sparkParticles, auraParticles,
-                arcParticles, maximumParticlesInTick);
+                arcParticles, maximumParticlesInTick, renderedArcSegments);
     }
 }

@@ -180,7 +180,10 @@ public final class ForgeVisualVerification {
                             "Replayed stale quote changed the weapon");
                     REPORT.put("staleQuoteReplay", "PASS: replayed real client payload did not charge or alter the weapon");
                     mc.player.closeContainer();
-                    mc.options.hideGui = true;
+                    // F1 also hides the first-person weapon; keep native hand
+                    // and HUD visible so these captures actually show it.
+                    mc.options.hideGui = false;
+                    mc.gui.getChat().clearMessages(false);
                     equip(mc, 7, "pearl");
                     next(Stage.EQUIP_7);
                 }
@@ -230,11 +233,14 @@ public final class ForgeVisualVerification {
                     var now = WeaponEffects.diagnostics();
                     require(now.arcParticles() > baseline.arcParticles() && now.auraParticles() > baseline.auraParticles(),
                             "+13 did not emit both actual arcs and aura");
+                    require(now.renderedArcSegments() > baseline.renderedArcSegments(),
+                            "+13 render hook submitted no connected arc geometry");
                     require(now.maximumParticlesInTick() <= 32, "Default global particle cap exceeded");
                     fullParticles = now.emittedParticles() - baseline.emittedParticles();
                     REPORT.put("tier13Full", Map.of("particlesOver240Ticks", fullParticles,
                             "arcs", now.arcParticles() - baseline.arcParticles(),
                             "aura", now.auraParticles() - baseline.auraParticles(),
+                            "renderedArcSegments", now.renderedArcSegments() - baseline.renderedArcSegments(),
                             "maximumParticlesInTick", now.maximumParticlesInTick()));
                     setMode(EffectSchedule.Mode.REDUCED);
                     baseline = WeaponEffects.diagnostics();
@@ -258,9 +264,11 @@ public final class ForgeVisualVerification {
                     if (ticksInStage < 60 || !offShot) return;
                     require(WeaponEffects.diagnostics().emittedParticles() == baseline.emittedParticles(),
                             "Off mode emitted enhancement particles");
+                    require(WeaponEffects.diagnostics().renderedArcSegments() == baseline.renderedArcSegments(),
+                            "Off mode rendered connected enhancement arc geometry");
                     require(ItemStack.isSameItemSameComponents(beforeModeChanges, mc.player.getMainHandItem()),
                             "Local off mode changed weapon components");
-                    REPORT.put("off", Map.of("particlesOver60Ticks", 0, "itemUnchanged", true));
+                    REPORT.put("off", Map.of("particlesOver60Ticks", 0, "renderedArcSegments", 0, "itemUnchanged", true));
                     setMode(EffectSchedule.Mode.FULL);
                     mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
                     baseline = WeaponEffects.diagnostics();
