@@ -54,9 +54,11 @@ the +7-and-higher shine override. Ordinary items and +0-to-+6 weapons retain van
 rendering. Minecraft's Decreased particles setting also uses Reduced particle
 scheduling, while Minimal suppresses enhancement particles entirely.
 
-The accent sprites are deliberately tiny, including in the first-person camera;
-the +13 electrical silhouette comes from thin connected line geometry rather
-than oversized spark sprites. Resting third-person sword accents extend outward
+The accent sprites are deliberately tiny in the first-person camera. World-view
+sprites are four times larger, with twice the aura radius, so their colours remain
+visible on a nearby player's weapon. The +13 electrical silhouette comes from
+thin connected line geometry. Each flash holds its brightness for four ticks and
+fades over its final two ticks. Resting third-person sword accents extend outward
 along the blade instead of rising toward the player's shoulder.
 
 The default global cap is **32 emitted particles per client tick**, shared by all

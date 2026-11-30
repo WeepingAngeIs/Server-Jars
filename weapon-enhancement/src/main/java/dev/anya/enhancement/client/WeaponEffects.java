@@ -50,7 +50,7 @@ public final class WeaponEffects {
                               long renderedArcSegments) {}
 
     private record Palette(float r, float g, float b, float r2, float g2, float b2) {}
-    private record Anchor(Vec3 base, Vec3 axis, Vec3 side, Vec3 cross, double length) {}
+    private record Anchor(Vec3 base, Vec3 axis, Vec3 side, Vec3 cross, double length, boolean firstPerson) {}
     private record Arc(Player player, InteractionHand hand, long start, long seed,
                        String style, int points, double phase) {}
 
@@ -113,6 +113,7 @@ public final class WeaponEffects {
         if (frame.particles() == 0) return;
         Anchor anchor = anchor(mc, player, hand);
         Palette palette = palette(style);
+        float spriteScale = anchor.firstPerson ? 1.0F : 4.0F;
         double spin = Math.floorMod(tick, 720) * 0.12 + Math.floorMod(seed, 628) / 100.0;
 
         // Tiny pinpoints mark a genuinely connected thin line, rather than a
@@ -125,28 +126,28 @@ public final class WeaponEffects {
         }
         for (int i = 0; i < arcPoints && remaining > 0; i++) {
             Vec3 at = arcPoint(anchor, i, arcPoints, spin);
-            if (emit(mc, ParticleTypes.END_ROD, at, Vec3.ZERO, palette, i % 2 != 0, 0.025F, ARC_LIFETIME)) arcParticles++;
+            if (emit(mc, ParticleTypes.END_ROD, at, Vec3.ZERO, palette, i % 2 != 0, 0.025F * spriteScale, ARC_LIFETIME)) arcParticles++;
         }
         for (int i = 0; i < frame.auraPoints() && remaining > 0; i++) {
             double angle = spin + i * Math.PI * 2 / frame.auraPoints();
             double along = anchor.length * (0.15 + 0.75 * i / Math.max(1.0, frame.auraPoints() - 1.0));
-            double radius = "aurora".equals(style) ? 0.040 : 0.030;
+            double radius = ("aurora".equals(style) ? 0.040 : 0.030) * (anchor.firstPerson ? 1.0 : 2.0);
             Vec3 at = anchor.base.add(anchor.axis.scale(along))
                     .add(anchor.side.scale(Math.cos(angle) * radius))
                     .add(anchor.cross.scale(Math.sin(angle) * radius));
-            if (emit(mc, ParticleTypes.END_ROD, at, Vec3.ZERO, palette, i % 2 != 0, 0.035F, 9)) auraParticles++;
+            if (emit(mc, ParticleTypes.END_ROD, at, Vec3.ZERO, palette, i % 2 != 0, 0.070F * spriteScale, 9)) auraParticles++;
         }
         for (int i = 0; i < frame.sparks() && remaining > 0; i++) {
             double angle = spin + i * 2.4;
             Vec3 at = anchor.base.add(anchor.axis.scale(anchor.length * (0.40 + 0.12 * i)));
             Vec3 motion = anchor.side.scale(Math.cos(angle) * 0.006)
                     .add(anchor.cross.scale(Math.sin(angle) * 0.006));
-            if (emit(mc, ParticleTypes.ELECTRIC_SPARK, at, motion, palette, i % 2 != 0, 0.080F, 8)) sparkParticles++;
+            if (emit(mc, ParticleTypes.ELECTRIC_SPARK, at, motion, palette, i % 2 != 0, 0.080F * spriteScale, 8)) sparkParticles++;
         }
         for (int i = 0; i < frame.motes() && remaining > 0; i++) {
             Vec3 at = anchor.base.add(anchor.axis.scale(anchor.length * (0.25 + i * 0.18)));
             emit(mc, ParticleTypes.END_ROD, at, new Vec3(0, 0.003, 0), palette,
-                    i % 2 != 0, 0.040F, 8);
+                    i % 2 != 0, 0.040F * spriteScale, 8);
         }
     }
 
@@ -182,7 +183,7 @@ public final class WeaponEffects {
             Anchor anchor = anchor(mc, player, arc.hand);
             Palette palette = palette(arc.style);
             int points = Math.min(arc.points, reduced ? 7 : 18);
-            float alpha = (float) (0.85 * (1.0 - age / ARC_LIFETIME));
+            float alpha = (float) (0.90 * (age < 4.0 ? 1.0 : (ARC_LIFETIME - age) / 2.0));
             Vec3 prior = arcPoint(anchor, 0, points, arc.phase).subtract(eye);
             for (int i = 1; i < points && remainingSegments > 0; i++, remainingSegments--) {
                 Vec3 at = arcPoint(anchor, i, points, arc.phase).subtract(eye);
@@ -234,8 +235,8 @@ public final class WeaponEffects {
         double length;
         if (firstPerson) {
             base = player.getEyePosition().add(forward.scale(0.72))
-                    .add(right.scale(sign * 0.38)).add(up.scale(-0.40));
-            axis = up.scale(0.95).add(forward.scale(0.15)).add(right.scale(sign * -0.10)).normalize();
+                    .add(right.scale(sign * 0.50)).add(up.scale(-0.36));
+            axis = up.scale(0.92).add(forward.scale(0.05)).add(right.scale(sign * 0.36)).normalize();
             length = 0.46;
         } else {
             Vec3 horizontal = new Vec3(forward.x, 0, forward.z);
@@ -251,7 +252,7 @@ public final class WeaponEffects {
         Vec3 side = axis.cross(forward);
         if (side.lengthSqr() < 0.001) side = right;
         side = side.normalize();
-        return new Anchor(base, axis, side, axis.cross(side).normalize(), length);
+        return new Anchor(base, axis, side, axis.cross(side).normalize(), length, firstPerson);
     }
 
     private static boolean emit(Minecraft mc, ParticleOptions type, Vec3 at, Vec3 motion,
