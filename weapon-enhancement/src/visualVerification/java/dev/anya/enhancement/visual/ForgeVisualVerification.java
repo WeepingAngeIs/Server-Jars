@@ -9,6 +9,7 @@ import dev.anya.enhancement.client.ForgeScreen;
 import dev.anya.enhancement.client.WeaponEffects;
 import dev.anya.enhancement.core.EnhancementData;
 import dev.anya.enhancement.menu.ForgeMenu;
+import dev.anya.enhancement.network.ForgeActionPayload;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -42,12 +43,13 @@ import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 /** Verification-only: never included in the distributable mod JAR. */
 @Mod("enhancementforge_visual")
 public final class ForgeVisualVerification {
     private enum Stage {
-        LOAD, FORGE_LOCKED, FORGE_UNLOCKED, FORGE_ROLL,
+        LOAD, FORGE_LOCKED, FORGE_UNLOCKED, FORGE_ROLL, FORGE_STALE_REPLAY,
         EQUIP_7, TIER_7, EQUIP_12, TIER_12, EQUIP_13, TIER_13,
         REDUCED, OFF, THIRD_PERSON, DONE
     }
@@ -71,6 +73,8 @@ public final class ForgeVisualVerification {
     private static boolean lockedShot, unlockedShot, shineShot, sparkShot, arcShot, offShot, thirdShot;
     private static boolean captureLocked, captureUnlocked;
     private static int rollMaterialBefore, rollLapisBefore;
+    private static int submittedQuote, materialAfterRoll, lapisAfterRoll, xpAfterRoll;
+    private static ItemStack weaponAfterRoll;
     private static boolean finished;
 
     public ForgeVisualVerification() {
@@ -129,7 +133,7 @@ public final class ForgeVisualVerification {
                     REPORT.put("clientPreviewSuccess", menu.decimal(2));
                     REPORT.put("clientPreviewConditionalDowngrade", menu.decimal(4));
                     REPORT.put("clientPreviewDamage", menu.decimal(12));
-                    mc.gameMode.handleInventoryButtonClick(menu.containerId, 1);
+                    pressActionButton(mc, "Unlock");
                     next(Stage.FORGE_UNLOCKED);
                 }
                 case FORGE_UNLOCKED -> {
@@ -140,10 +144,11 @@ public final class ForgeVisualVerification {
                     captureUnlocked = true;
                     if (!unlockedShot) return;
                     verifyEffectsButton(mc);
-                    REPORT.put("actualUnlockPacket", "PASS");
+                    REPORT.put("actualUnlockPacket", "PASS via visible active Unlock button callback and quoted payload");
                     rollMaterialBefore = menu.inputs().getItem(1).getCount();
                     rollLapisBefore = menu.inputs().getItem(2).getCount();
-                    mc.gameMode.handleInventoryButtonClick(menu.containerId, 0);
+                    submittedQuote = menu.quoteRevision();
+                    pressActionButton(mc, "Enhance");
                     next(Stage.FORGE_ROLL);
                 }
                 case FORGE_ROLL -> {
@@ -156,7 +161,24 @@ public final class ForgeVisualVerification {
                     require(actualRollTier >= 10 && actualRollTier <= 12,
                             "Actual +12 attempt produced an invalid tier: " + actualRollTier);
                     require(EnhancementData.unlocked(menu.inputs().getItem(0)), "Attempt lost permanent unlock");
-                    REPORT.put("actualEnhancePacket", "PASS: retained weapon at +" + actualRollTier);
+                    REPORT.put("actualEnhancePacket", "PASS via visible active Enhance button callback and quoted payload; retained weapon at +" + actualRollTier);
+                    require(menu.quoteRevision() != submittedQuote, "Accepted attempt did not invalidate its previous quote");
+                    materialAfterRoll = menu.inputs().getItem(1).getCount();
+                    lapisAfterRoll = menu.inputs().getItem(2).getCount();
+                    xpAfterRoll = menu.value(16);
+                    weaponAfterRoll = menu.inputs().getItem(0).copy();
+                    PacketDistributor.sendToServer(new ForgeActionPayload(menu.containerId, 0, submittedQuote));
+                    next(Stage.FORGE_STALE_REPLAY);
+                }
+                case FORGE_STALE_REPLAY -> {
+                    if (!(mc.player.containerMenu instanceof ForgeMenu menu) || ticksInStage < 20) return;
+                    require(menu.inputs().getItem(1).getCount() == materialAfterRoll
+                                    && menu.inputs().getItem(2).getCount() == lapisAfterRoll
+                                    && menu.value(16) == xpAfterRoll,
+                            "Replayed stale quote charged resources or XP");
+                    require(ItemStack.isSameItemSameComponents(weaponAfterRoll, menu.inputs().getItem(0)),
+                            "Replayed stale quote changed the weapon");
+                    REPORT.put("staleQuoteReplay", "PASS: replayed real client payload did not charge or alter the weapon");
                     mc.player.closeContainer();
                     mc.options.hideGui = true;
                     equip(mc, 7, "pearl");
@@ -368,6 +390,23 @@ public final class ForgeVisualVerification {
         REPORT.put("effectsButtonCycleAndPersistence", "PASS");
     }
 
+    private static void pressActionButton(Minecraft mc, String label) {
+        require(mc.screen instanceof ForgeScreen, "Expected the real ForgeScreen for " + label);
+        Button selected = null;
+        for (var child : mc.screen.children()) if (child instanceof Button button
+                && button.getMessage().getString().equals(label)) selected = button;
+        require(selected != null && selected.visible && selected.active,
+                "Expected a visible active forge button: " + label);
+        selected.onPress();
+        // The real screen callback must lock all gameplay actions immediately
+        // until the server returns a fresh quote; Effects remains local/usable.
+        for (var child : mc.screen.children()) if (child instanceof Button button
+                && List.of("Enhance", "Unlock", "Reroll style").contains(button.getMessage().getString())) {
+            require(!button.active, "Forge did not mark its pending quote after pressing " + label);
+        }
+        REPORT.put(label.toLowerCase(java.util.Locale.ROOT) + "ButtonPendingLock", true);
+    }
+
     private static void equip(Minecraft mc, int tier, String style) {
         serverAction(mc, player -> {
             if (player.containerMenu instanceof ForgeMenu) player.closeContainer();
@@ -449,7 +488,7 @@ public final class ForgeVisualVerification {
         REPORT.put("lastStage", stage.toString());
         REPORT.put("screenshots", IMAGES);
         REPORT.put("captureMethod", "Native Minecraft main render target after RenderFrameEvent.Post; 1280x800, no image compositing");
-        REPORT.put("fixtureNote", "Actual forge interaction, unlock and enhancement use gameplay entry points. Tiered visual weapons are server-synchronized test fixtures, not claimed random upgrade successes.");
+        REPORT.put("fixtureNote", "Actual forge block interaction and visible Unlock/Enhance button callbacks use gameplay entry points and the screen's pending-quote lock. Tiered visual weapons are server-synchronized test fixtures, not claimed random upgrade successes.");
         if (failure != null) {
             REPORT.put("failure", failure.toString());
             failure.printStackTrace();

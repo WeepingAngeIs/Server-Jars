@@ -20,17 +20,21 @@ import net.minecraft.world.item.Items;
 
 public final class ForgeMenu extends AbstractContainerMenu {
     public static final int WEAPON = 0, MATERIAL = 1, LAPIS = 2, CATALYST = 3, UNLOCK = 4;
-    public static final int DATA_COUNT = 20;
+    public static final int DATA_COUNT = 21;
     private final ContainerLevelAccess access;
     private final Player owner;
     private final ContainerData data = new SimpleContainerData(DATA_COUNT);
     private Quote advertised;
+    private ItemStack[] quotedInputs;
+    private int revision = 1;
     private record Quote(int target, double success, double downgrade, int material, int lapis, int xp,
-                         double damage, String materialId, boolean unlock, String pool, String catalysts) {}
+                         double damage, String materialId, boolean unlock, String pool, String catalysts,
+                         String styleWeights, String unlockItem) {}
     private Quote quote(EnhancementEngine.Preview p) {
         return new Quote(p.targetTier(), p.successChance(), p.downgradeChance(), p.materialCost(),
                 p.lapisCost(), p.xpCost(), p.damageBonus(), p.materialId(), p.needsUnlock(),
-                EnhancementConfig.enchantmentPool().toString(), EnhancementConfig.catalysts().toString());
+                EnhancementConfig.enchantmentPool().toString(), EnhancementConfig.catalysts().toString(),
+                EnhancementConfig.styleWeights().toString(), EnhancementConfig.unlockItemId());
     }
     private final SimpleContainer inputs = new SimpleContainer(5) {
         @Override public void setChanged() { super.setChanged(); ForgeMenu.this.slotsChanged(this); }
@@ -59,11 +63,12 @@ public final class ForgeMenu extends AbstractContainerMenu {
         for (int col = 0; col < 9; col++) addSlot(new Slot(inventory, col, 53 + col * 18, 209));
         addDataSlots(data);
         updatePreview();
-        if (!owner.level().isClientSide) advertised = quote(EnhancementEngine.preview(owner, inputs));
     }
 
     public Container inputs() { return inputs; }
     public int value(int index) { return data.get(index); }
+    /** This opaque revision is sent with an action; the client cannot choose its economics. */
+    public int quoteRevision() { return data.get(20); }
     public double decimal(int lowIndex) {
         long bits = Integer.toUnsignedLong(data.get(lowIndex)) | ((long)data.get(lowIndex + 1) << 32);
         return Double.longBitsToDouble(bits);
@@ -92,35 +97,62 @@ public final class ForgeMenu extends AbstractContainerMenu {
         data.set(17, inputs.getItem(0).isEmpty() ? 0 : 1);
         data.set(18, EnhancementEngine.canUnlock(owner, inputs) ? 1 : 0);
         data.set(19, EnhancementEngine.canReroll(owner, inputs) ? 1 : 0);
+        updateQuote(p);
+    }
+
+    private void updateQuote(EnhancementEngine.Preview preview) {
+        Quote current = quote(preview);
+        boolean changed = advertised != null && !advertised.equals(current);
+        if (quotedInputs != null) {
+            for (int i = 0; i < inputs.getContainerSize(); i++) {
+                if (!ItemStack.matches(quotedInputs[i], inputs.getItem(i))) { changed = true; break; }
+            }
+        }
+        if (changed) advanceRevision();
+        advertised = current;
+        quotedInputs = new ItemStack[inputs.getContainerSize()];
+        for (int i = 0; i < quotedInputs.length; i++) quotedInputs[i] = inputs.getItem(i).copy();
+        data.set(20, revision);
+    }
+
+    private void advanceRevision() {
+        revision = revision == Integer.MAX_VALUE ? 1 : revision + 1;
+        data.set(20, revision);
     }
 
     @Override public void slotsChanged(Container container) { updatePreview(); super.slotsChanged(container); }
     @Override public void broadcastChanges() {
         updatePreview();
-        if (!owner.level().isClientSide) advertised = quote(EnhancementEngine.preview(owner, inputs));
         super.broadcastChanges();
     }
     @Override public boolean stillValid(Player player) {
         return player == owner && AbstractContainerMenu.stillValid(access, player, EnhancementForge.FORGE_BLOCK.get());
     }
 
-    @Override
-    public boolean clickMenuButton(Player player, int button) {
-        if (!(player instanceof ServerPlayer serverPlayer) || player != owner || player.containerMenu != this
+    /** Native button packets carry no quote revision and must not bypass the quoted protocol. */
+    @Override public boolean clickMenuButton(Player player, int button) { return false; }
+
+    public boolean handleQuotedAction(ServerPlayer serverPlayer, int button, int expectedRevision) {
+        Player player = serverPlayer;
+        if (player != owner || player.containerMenu != this
                 || player.isSpectator() || !stillValid(player)) return false;
-        EnhancementEngine.Result result;
-        if (button == 0) {
-            Quote current = quote(EnhancementEngine.preview(player, inputs));
-            if (advertised != null && !advertised.equals(current)) {
-                serverPlayer.displayClientMessage(net.minecraft.network.chat.Component.literal("Forge settings changed. Review the refreshed odds and costs before rolling."), false);
-                broadcastChanges();
-                return false;
-            }
-            result = EnhancementEngine.enhance(serverPlayer, inputs);
+        if (button < 0 || button > 2) return false;
+        // Refresh from live server settings and all input components BEFORE checking the client's token.
+        updatePreview();
+        if (expectedRevision <= 0 || expectedRevision != revision) {
+            serverPlayer.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                    "Forge contents or settings changed. Review the refreshed odds and costs before rolling."), false);
+            broadcastChanges();
+            return false;
         }
+        EnhancementEngine.Result result;
+        if (button == 0) result = EnhancementEngine.enhance(serverPlayer, inputs);
         else if (button == 1) result = EnhancementEngine.unlock(serverPlayer, inputs);
         else if (button == 2) result = EnhancementEngine.reroll(serverPlayer, inputs);
         else return false;
+        // Consume every valid token, even when live eligibility (for example XP) now rejects the action.
+        // This acknowledges the submission so the client can retry after replenishing resources, and prevents replay.
+        advanceRevision();
         data.set(15, !result.changed() ? 6 : button == 1 ? 4 : button == 2 ? 5 : result.downgraded() ? 3 : result.success() ? 1 : 2);
         serverPlayer.displayClientMessage(result.message(), false);
         inputs.setChanged();

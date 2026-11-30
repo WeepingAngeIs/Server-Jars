@@ -95,6 +95,7 @@ public final class EnhancementForgeVerification {
             "preservation_marker", () -> DataComponentType.<String>builder().persistent(Codec.STRING).build());
 
     private final JsonArray cases = new JsonArray();
+    private final JsonObject observations = new JsonObject();
     private MinecraftServer server;
     private FakePlayer player;
     private int failures;
@@ -119,7 +120,7 @@ public final class EnhancementForgeVerification {
             resetPlayer(player);
             runCase("required_runtime_mods", this::requiredRuntimeMods);
             runCase("default_balance_contract", this::defaults);
-            runCase("real_forge_entry_and_menu_plus_1_through_6", this::realForgeMenu);
+            runCase("real_forge_entry_quoted_menu_replay_and_stale_quotes", this::realForgeMenu);
             runCase("invalid_and_unfunded_requests_do_not_charge", this::refusals);
             runCase("registered_modded_sword_and_attribute_weapon", this::moddedWeapons);
             runCase("weighted_pool_filters_conflicts_and_catalyst_only_biases_choice", this::compatibleWeights);
@@ -136,6 +137,7 @@ public final class EnhancementForgeVerification {
             recordFailure("harness_setup", failure);
         } finally {
             report.add("cases", cases);
+            report.add("observations", observations);
             report.addProperty("caseCount", cases.size());
             report.addProperty("failureCount", failures);
             report.addProperty("status", failures == 0 ? "PASS" : "FAIL");
@@ -193,11 +195,64 @@ public final class EnhancementForgeVerification {
         slots.setItem(0, new ItemStack(Items.DIAMOND_SWORD));
         slots.setItem(1, new ItemStack(Items.IRON_INGOT, 16));
         slots.setItem(2, new ItemStack(Items.LAPIS_LAZULI, 16));
+        menu.broadcastChanges();
+        var nativeBefore = snapshot(slots);
+        long nativeXp = EnhancementEngine.availableXp(actor);
+        require(!menu.clickMenuButton(actor, 0), "Unquoted native enhance button cannot bypass quote validation");
+        unchanged(nativeBefore, slots, nativeXp, actor);
+
+        int beforeSwapRevision = menu.quoteRevision();
+        slots.setItem(0, new ItemStack(Items.NETHERITE_SWORD));
+        var immediatelySwapped = snapshot(slots);
+        require(!menu.handleQuotedAction(actor, 0, beforeSwapRevision), "Immediate input mutation invalidates old token before a broadcast tick");
+        unchanged(immediatelySwapped, slots, nativeXp, actor);
+        menu.broadcastChanges();
+        require(menu.quoteRevision() != beforeSwapRevision, "Swapping a weapon invalidates the original quote even when costs match");
+        require(EnhancementEngine.preview(actor, slots).canEnhance(), "Swapped weapon is otherwise funded and valid");
+        var swapped = snapshot(slots);
+        require(!menu.handleQuotedAction(actor, 0, beforeSwapRevision), "Stale quote from the previous weapon rejected");
+        unchanged(swapped, slots, nativeXp, actor);
+        slots.setItem(0, new ItemStack(Items.DIAMOND_SWORD));
+        menu.broadcastChanges();
+
+        List<? extends String> originalPool = new ArrayList<>(EnhancementConfig.ENCHANTMENT_POOL.get());
+        try {
+            int beforeConfigRevision = menu.quoteRevision();
+            EnhancementConfig.ENCHANTMENT_POOL.set(List.of("minecraft:sharpness|1|precision"));
+            menu.broadcastChanges();
+            require(menu.quoteRevision() != beforeConfigRevision, "Changed server enchantment pool invalidates an advertised quote");
+            require(EnhancementEngine.preview(actor, slots).canEnhance(), "Changed-config request is otherwise funded and valid");
+            var configured = snapshot(slots);
+            require(!menu.handleQuotedAction(actor, 0, beforeConfigRevision), "Stale quote from previous server settings rejected");
+            unchanged(configured, slots, nativeXp, actor);
+        } finally {
+            EnhancementConfig.ENCHANTMENT_POOL.set(originalPool);
+            menu.broadcastChanges();
+        }
+
+        int insufficientXpRevision = menu.quoteRevision();
+        clearXp(actor); // Simulate XP changing after the player received the displayed quote.
+        var beforeXpRefusal = snapshot(slots);
+        require(!menu.handleQuotedAction(actor, 0, insufficientXpRevision), "Previously quoted action refuses if XP is no longer sufficient");
+        unchanged(beforeXpRefusal, slots, 0, actor);
+        require(menu.quoteRevision() != insufficientXpRevision, "Refused current-token action publishes a fresh revision so the client can retry");
+        actor.giveExperiencePoints(10000);
+        menu.broadcastChanges();
+        require(EnhancementEngine.preview(actor, slots).canEnhance(), "Restored XP makes the next fresh-token attempt eligible");
+
         long xp = EnhancementEngine.availableXp(actor);
+        int lastSuccessRevision = -1;
         for (int target = 1; target <= 6; target++) {
             menu.broadcastChanges();
-            require(menu.clickMenuButton(actor, 0), "Enhance button accepted for +" + target);
+            int revision = menu.quoteRevision();
+            require(menu.handleQuotedAction(actor, 0, revision), "Quoted enhance action accepted for +" + target);
             require(EnhancementData.level(slots.getItem(0)) == target, "Actual menu advances one tier to +" + target);
+            require(menu.quoteRevision() != revision, "Charged successful action consumes its quote token");
+            var afterSuccess = snapshot(slots);
+            long afterSuccessXp = EnhancementEngine.availableXp(actor);
+            require(!menu.handleQuotedAction(actor, 0, revision), "Replaying a successful action cannot charge twice");
+            unchanged(afterSuccess, slots, afterSuccessXp, actor);
+            lastSuccessRevision = revision;
         }
         require(slots.getItem(1).getCount() == 10 && slots.getItem(2).getCount() == 10, "Six menu actions consume six of each material");
         require(EnhancementEngine.availableXp(actor) == xp - 6, "Six menu actions consume six raw XP points");
@@ -206,18 +261,48 @@ public final class EnhancementForgeVerification {
         require(!menu.clickMenuButton(actor, 99), "Unknown menu action rejected");
         unchanged(before, slots, beforeXp, actor);
 
+        // Give +7 its proper material, so rejecting the consumed +6 quote cannot be explained by missing payment.
+        slots.setItem(1, new ItemStack(EnhancementForge.FLUORITE.get(), 20));
+        slots.setItem(2, new ItemStack(Items.LAPIS_LAZULI, 20));
+        menu.broadcastChanges();
+        require(EnhancementEngine.preview(actor, slots).canEnhance(), "+7 request is fully funded");
+        var afterSix = snapshot(slots);
+        long afterSixXp = EnhancementEngine.availableXp(actor);
+        require(!menu.handleQuotedAction(actor, 0, lastSuccessRevision), "Old +5-to-+6 token cannot authorize a paid +6-to-+7 roll");
+        unchanged(afterSix, slots, afterSixXp, actor);
+
+        // Select a seed using this player's actual RandomSource, then rewind it for the real menu operation.
+        double chance = EnhancementEngine.preview(actor, slots).successChance();
+        long failureSeed = -1;
+        for (long seed = 0; seed < 100; seed++) {
+            actor.getRandom().setSeed(seed);
+            if (actor.getRandom().nextDouble() >= chance) { failureSeed = seed; break; }
+        }
+        require(failureSeed >= 0, "Deterministic failing seed available for +7");
+        actor.getRandom().setSeed(failureSeed);
+        int failureRevision = menu.quoteRevision();
+        require(menu.handleQuotedAction(actor, 0, failureRevision), "A valid failed roll is still one charged operation");
+        require(EnhancementData.level(slots.getItem(0)) == 6, "Scripted +7 roll fails without changing tier");
+        require(slots.getItem(1).getCount() == 19 && slots.getItem(2).getCount() == 19
+                && EnhancementEngine.availableXp(actor) == afterSixXp - 1, "Failed roll charges exactly once");
+        require(menu.quoteRevision() != failureRevision, "Charged failure also consumes its quote token");
+        var afterFailure = snapshot(slots);
+        long afterFailureXp = EnhancementEngine.availableXp(actor);
+        require(!menu.handleQuotedAction(actor, 0, failureRevision), "Failed-roll token cannot be replayed for another charge");
+        unchanged(afterFailure, slots, afterFailureXp, actor);
+
         ItemStack weapon = slots.getItem(0);
         EnhancementData.setLevel(weapon, 11);
         EnhancementData.setStyle(weapon, "aurora");
         EnhancementData.setCosmeticSeed(weapon, 271828L);
         slots.setItem(4, new ItemStack(Items.NETHER_STAR, 2));
         menu.broadcastChanges();
-        require(menu.clickMenuButton(actor, 1), "Actual unlock button handled");
+        require(menu.handleQuotedAction(actor, 1, menu.quoteRevision()), "Actual quoted unlock action handled");
         require(EnhancementData.unlocked(slots.getItem(0)) && slots.getItem(4).getCount() == 1, "Menu unlock costs one relic");
         slots.setItem(3, new ItemStack(EnhancementForge.STYLE_PRISM.get(), 2));
         long rerollXp = EnhancementEngine.availableXp(actor);
         menu.broadcastChanges();
-        require(menu.clickMenuButton(actor, 2), "Actual reroll button handled");
+        require(menu.handleQuotedAction(actor, 2, menu.quoteRevision()), "Actual quoted reroll action handled");
         require(slots.getItem(3).getCount() == 1 && EnhancementData.level(slots.getItem(0)) == 11
                 && EnhancementData.unlocked(slots.getItem(0)), "Menu reroll preserves combat tier and unlock");
         require(EnhancementEngine.availableXp(actor) == rerollXp, "Menu reroll charges no XP");
@@ -265,32 +350,73 @@ public final class EnhancementForgeVerification {
     private void compatibleWeights() {
         List<? extends String> oldPool = new ArrayList<>(EnhancementConfig.ENCHANTMENT_POOL.get());
         try {
-            EnhancementConfig.ENCHANTMENT_POOL.set(List.of("minecraft:sharpness|1|precision", "minecraft:fire_aspect|1|fire",
-                    "minecraft:smite|100000|holy", "minecraft:bane_of_arthropods|100000|nature"));
+            // Apothic Enchanting intentionally makes Sharpness non-exclusive. Honor the live registry.
+            observations.addProperty("sharpnessSmiteCompatible", Enchantment.areCompatible(enchantment(Enchantments.SHARPNESS), enchantment(Enchantments.SMITE)));
+            observations.addProperty("sharpnessBaneCompatible", Enchantment.areCompatible(enchantment(Enchantments.SHARPNESS), enchantment(Enchantments.BANE_OF_ARTHROPODS)));
+            EnhancementConfig.ENCHANTMENT_POOL.set(List.of("minecraft:sharpness|1|precision", "minecraft:fire_aspect|1|fire"));
             resetPlayer(player);
             ItemStack sword = new ItemStack(Items.DIAMOND_SWORD);
             sword.enchant(enchantment(Enchantments.SHARPNESS), 1);
             SimpleContainer unassisted = funded(sword.copy(), 0);
             SimpleContainer assisted = funded(sword.copy(), 0);
+            SimpleContainer notGuaranteed = funded(sword.copy(), 0);
             assisted.setItem(3, new ItemStack(Items.QUARTZ, 2));
+            notGuaranteed.setItem(3, new ItemStack(Items.QUARTZ, 2));
             var plain = EnhancementEngine.preview(player, unassisted);
             var biased = EnhancementEngine.preview(player, assisted);
-            require(plain.eligibleEnchantments() == 2 && biased.eligibleEnchantments() == 2, "Sharpness excludes heavily weighted Smite and Bane");
+            require(plain.eligibleEnchantments() == 2 && biased.eligibleEnchantments() == 2, "Both compatible weighted choices remain eligible");
             equal(plain.successChance(), biased.successChance(), "Catalyst cannot change enhancement chance");
             equal(plain.downgradeChance(), biased.downgradeChance(), "Catalyst cannot change downgrade chance");
             var without = EnhancementEngine.enhance(player, unassisted, rolls(0, .55));
             var with = EnhancementEngine.enhance(player, assisted, rolls(0, .55));
+            var other = EnhancementEngine.enhance(player, notGuaranteed, rolls(0, .99));
             require(without.success() && with.success(), "Paired weighted-choice controls succeed");
             require(without.enchantmentId().equals("minecraft:fire_aspect"), "Unbiased midpoint selects fire aspect");
             require(with.enchantmentId().equals("minecraft:sharpness"), "Precision catalyst changes same weighted midpoint to sharpness");
+            require(other.success() && other.enchantmentId().equals("minecraft:fire_aspect"), "Catalyst biases selection without guaranteeing its favored enchantment");
             require(assisted.getItem(3).getCount() == 1, "One catalyst consumed");
-            for (Container slots : List.of(unassisted, assisted)) {
-                Map<String, Integer> enchants = enchantments(slots.getItem(0));
-                require(!enchants.containsKey("minecraft:smite") && !enchants.containsKey("minecraft:bane_of_arthropods"), "Incompatible enchantments not added");
-            }
+            verifyRuntimeConflictPair();
         } finally {
             EnhancementConfig.ENCHANTMENT_POOL.set(oldPool);
         }
+    }
+
+    private void verifyRuntimeConflictPair() {
+        List<Holder<Enchantment>> registered = new ArrayList<>();
+        server.registryAccess().registryOrThrow(Registries.ENCHANTMENT).holders().forEach(registered::add);
+        registered.sort((a, b) -> a.unwrapKey().orElseThrow().location().toString().compareTo(b.unwrapKey().orElseThrow().location().toString()));
+        for (Item item : List.of(Items.DIAMOND_SWORD, Items.DIAMOND_AXE, Items.BOW, Items.CROSSBOW, Items.TRIDENT, Items.MACE)) {
+            ItemStack probe = new ItemStack(item);
+            for (Holder<Enchantment> existing : registered) {
+                if (!probe.supportsEnchantment(existing) || existing.value().getMaxLevel() < 1) continue;
+                for (Holder<Enchantment> candidate : registered) {
+                    if (existing.equals(candidate) || !probe.supportsEnchantment(candidate) || candidate.value().getMaxLevel() < 1
+                            || Enchantment.areCompatible(existing, candidate)) continue;
+                    String existingId = existing.unwrapKey().orElseThrow().location().toString();
+                    String candidateId = candidate.unwrapKey().orElseThrow().location().toString();
+                    EnhancementConfig.ENCHANTMENT_POOL.set(List.of(candidateId + "|100000|conflict_probe"));
+                    SimpleContainer allowed = funded(probe.copy(), 0);
+                    ItemStack occupied = probe.copy();
+                    occupied.enchant(existing, 1);
+                    SimpleContainer blocked = funded(occupied, 0);
+                    require(EnhancementEngine.preview(player, allowed).eligibleEnchantments() == 1, "Positive control accepts the supported candidate without a conflict");
+                    require(EnhancementEngine.preview(player, blocked).eligibleEnchantments() == 0, "Actual runtime-incompatible enchantment is excluded regardless of its high weight");
+                    var positive = EnhancementEngine.enhance(player, allowed, rolls(0));
+                    var negative = EnhancementEngine.enhance(player, blocked, rolls(0));
+                    require(positive.success() && positive.enchantmentId().equals(candidateId), "Positive control actually adds candidate enchantment");
+                    require(negative.success() && negative.enchantmentId().isEmpty(), "Blocked candidate is never selected while tier progression still works");
+                    Map<String, Integer> after = enchantments(blocked.getItem(0));
+                    require(after.getOrDefault(existingId, 0) == 1 && !after.containsKey(candidateId), "Existing enchantment preserved and real conflicting enchantment absent");
+                    observations.addProperty("runtimeConflictWeapon", EnhancementEngine.itemId(probe));
+                    observations.addProperty("runtimeConflictExisting", existingId);
+                    observations.addProperty("runtimeConflictCandidate", candidateId);
+                    System.out.println("ENHANCEMENTFORGE_RUNTIME_CONFLICT_VERIFIED weapon=" + EnhancementEngine.itemId(probe)
+                            + " existing=" + existingId + " rejected=" + candidateId);
+                    return;
+                }
+            }
+        }
+        throw new AssertionError("No genuinely incompatible supported enchantment pair exists in this runtime; conflict-filter fixture needs a declared test enchantment pair");
     }
 
     private void preservation() {

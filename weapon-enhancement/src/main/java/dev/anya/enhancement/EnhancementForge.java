@@ -5,6 +5,7 @@ import dev.anya.enhancement.config.EnhancementConfig;
 import dev.anya.enhancement.core.EnhancementData;
 import dev.anya.enhancement.menu.ForgeBlock;
 import dev.anya.enhancement.menu.ForgeMenu;
+import dev.anya.enhancement.network.ForgeActionPayload;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -56,6 +57,7 @@ public final class EnhancementForge {
         BLOCKS.register(bus);
         ITEMS.register(bus);
         MENUS.register(bus);
+        bus.addListener(ForgeActionPayload::register);
         container.registerConfig(ModConfig.Type.SERVER, EnhancementConfig.SPEC);
         if (FMLEnvironment.dist == Dist.CLIENT) container.registerConfig(ModConfig.Type.CLIENT, ClientEffectsConfig.SPEC);
         bus.addListener(EnhancementForge::creativeContents);
