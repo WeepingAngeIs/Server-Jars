@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.anya.enhancement.client.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "EnhancedWeaponGlintMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

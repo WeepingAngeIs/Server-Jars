@@ -1,0 +1,27 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="enhancementforge"
+version="0.1.0"
+displayName="Enhancement Forge"
+authors="anya6666"
+description='''A configurable Fluorite weapon forge with compatible enchantments, permanent ascension unlocks, and cosmetic weapon styles.'''
+
+[[dependencies.enhancementforge]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.255,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.enhancementforge]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1,1.21.2)"
+ordering="NONE"
+side="BOTH"
+
+[[mixins]]
+config="enhancementforge.mixins.json"

@@ -1,0 +1,65 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.148'
+}
+version = mod_version
+group = 'dev.anya.enhancement'
+base { archivesName = 'Enhancement-Forge-1.21.1' }
+java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
+
+sourceSets {
+    verification {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+    visualVerification {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+configurations {
+    verificationImplementation.extendsFrom implementation
+    verificationRuntimeOnly.extendsFrom runtimeOnly
+    visualVerificationImplementation.extendsFrom implementation
+    visualVerificationRuntimeOnly.extendsFrom runtimeOnly
+}
+neoForge {
+    version = neo_version
+    addModdingDependenciesTo sourceSets.verification
+    addModdingDependenciesTo sourceSets.visualVerification
+    mods {
+        enhancementforge { sourceSet sourceSets.main }
+        enhancementforge_verification { sourceSet sourceSets.verification }
+        enhancementforge_visual { sourceSet sourceSets.visualVerification }
+    }
+    runs {
+        verificationServer {
+            server()
+            sourceSet = sourceSets.verification
+            loadedMods = [mods.enhancementforge, mods.enhancementforge_verification]
+            gameDirectory = project.file('run-verification')
+            programArgument '--nogui'
+            jvmArgument '-Xmx3G'
+            systemProperty 'enhancementforge.verificationDir', project.file('build/verification').absolutePath
+        }
+        visualClient {
+            client()
+            sourceSet = sourceSets.visualVerification
+            loadedMods = [mods.enhancementforge, mods.enhancementforge_visual]
+            gameDirectory = project.file('run-visual')
+            programArguments.addAll('--quickPlaySingleplayer', 'ForgeVisual', '--username', 'ForgeReviewer', '--width', '1280', '--height', '800')
+            jvmArgument '-Xmx3G'
+            systemProperty 'enhancementforge.visualDir', project.file('build/visual').absolutePath
+        }
+    }
+}
+repositories { mavenCentral() }
+dependencies {
+    verificationRuntimeOnly fileTree(dir: 'verification-libs', include: '*.jar')
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+jar {
+    manifest { attributes('Implementation-Title': 'Enhancement Forge', 'Implementation-Version': project.version) }
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
