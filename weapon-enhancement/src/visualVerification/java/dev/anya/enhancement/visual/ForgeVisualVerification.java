@@ -50,6 +50,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 public final class ForgeVisualVerification {
     private enum Stage {
         LOAD, FORGE_LOCKED, FORGE_UNLOCKED, FORGE_ROLL, FORGE_STALE_REPLAY,
+        REROLL_BEFORE, REROLL_AFTER,
         EQUIP_7, TIER_7, EQUIP_12, TIER_12, EQUIP_13, TIER_13,
         REDUCED, OFF, THIRD_PERSON, DONE
     }
@@ -57,6 +58,7 @@ public final class ForgeVisualVerification {
     private static final Path OUTPUT = Path.of(System.getProperty("enhancementforge.visualDir", "build/visual"));
     private static final BlockPos FORGE = new BlockPos(0, 240, 0);
     private static final Map<String, Object> REPORT = new LinkedHashMap<>();
+    private static final Map<String, Object> RUNTIME_IDENTITY = new LinkedHashMap<>();
     private static final List<String> IMAGES = new ArrayList<>();
     private static final long STARTED = System.nanoTime();
     private static Stage stage = Stage.LOAD;
@@ -71,10 +73,14 @@ public final class ForgeVisualVerification {
     private static long fullParticles, reducedParticles;
     private static int shiningTicks, normalTicks;
     private static boolean lockedShot, unlockedShot, shineShot, sparkShot, arcShot, offShot, thirdShot;
-    private static boolean captureLocked, captureUnlocked;
+    private static boolean reducedShot, rerollBeforeShot, rerollAfterShot;
+    private static boolean captureLocked, captureUnlocked, captureRerollBefore, captureRerollAfter;
     private static int rollMaterialBefore, rollLapisBefore;
     private static int submittedQuote, materialAfterRoll, lapisAfterRoll, xpAfterRoll;
     private static ItemStack weaponAfterRoll;
+    private static ItemStack weaponBeforeReroll, rerollMaterialBefore, rerollLapisBefore, rerollRelicBefore;
+    private static int rerollPrismsBefore, rerollXpBefore, rerollQuote;
+    private static boolean runtimeIdentityChecked;
     private static boolean finished;
 
     public ForgeVisualVerification() {
@@ -89,6 +95,12 @@ public final class ForgeVisualVerification {
             return;
         }
         try {
+            if (!runtimeIdentityChecked) {
+                REPORT.put("startedAt", java.time.Instant.now().toString());
+                REPORT.put("runtimeIdentity", RUNTIME_IDENTITY);
+                VerificationRuntimeIdentity.verify(RUNTIME_IDENTITY, true);
+                runtimeIdentityChecked = true;
+            }
             require(System.nanoTime() - STARTED < 480_000_000_000L, "Visual harness exceeded eight-minute wall-clock limit");
             if (serverFailure != null) throw new AssertionError("Integrated server action failed", serverFailure);
             if (mc.player == null || mc.level == null) {
@@ -179,6 +191,59 @@ public final class ForgeVisualVerification {
                     require(ItemStack.isSameItemSameComponents(weaponAfterRoll, menu.inputs().getItem(0)),
                             "Replayed stale quote changed the weapon");
                     REPORT.put("staleQuoteReplay", "PASS: replayed real client payload did not charge or alter the weapon");
+                    serverAction(mc, player -> {
+                        require(player.containerMenu instanceof ForgeMenu, "Reroll fixture requires the actual open forge");
+                        ForgeMenu serverMenu = (ForgeMenu) player.containerMenu;
+                        ItemStack cosmetic = weapon(13, "aurora", 314159L);
+                        EnhancementData.setUnlocked(cosmetic, true);
+                        serverMenu.inputs().setItem(0, cosmetic);
+                        serverMenu.inputs().setItem(3, new ItemStack(EnhancementForge.STYLE_PRISM.get(), 2));
+                        serverMenu.broadcastChanges();
+                    });
+                    next(Stage.REROLL_BEFORE);
+                }
+                case REROLL_BEFORE -> {
+                    if (!(mc.screen instanceof ForgeScreen) || !(mc.player.containerMenu instanceof ForgeMenu menu)
+                            || ticksInStage < 15 || EnhancementData.level(menu.inputs().getItem(0)) != 13
+                            || !EnhancementData.style(menu.inputs().getItem(0)).equals("aurora")
+                            || menu.inputs().getItem(3).getCount() != 2 || menu.value(19) != 1) return;
+                    assertWidgetsVisible(mc);
+                    captureRerollBefore = true;
+                    if (!rerollBeforeShot) return;
+                    weaponBeforeReroll = menu.inputs().getItem(0).copy();
+                    rerollMaterialBefore = menu.inputs().getItem(1).copy();
+                    rerollLapisBefore = menu.inputs().getItem(2).copy();
+                    rerollRelicBefore = menu.inputs().getItem(4).copy();
+                    rerollPrismsBefore = menu.inputs().getItem(3).getCount();
+                    rerollXpBefore = menu.value(16);
+                    rerollQuote = menu.quoteRevision();
+                    pressActionButton(mc, "Reroll style");
+                    next(Stage.REROLL_AFTER);
+                }
+                case REROLL_AFTER -> {
+                    if (!(mc.player.containerMenu instanceof ForgeMenu menu) || ticksInStage < 15
+                            || menu.inputs().getItem(3).getCount() == rerollPrismsBefore) return;
+                    require(menu.inputs().getItem(3).getCount() == rerollPrismsBefore - 1,
+                            "Real cosmetic reroll did not consume exactly one prism");
+                    require(menu.quoteRevision() != rerollQuote, "Real cosmetic reroll did not acknowledge its quote");
+                    require(menu.value(16) == rerollXpBefore, "Cosmetic reroll charged XP");
+                    require(ItemStack.matches(rerollMaterialBefore, menu.inputs().getItem(1))
+                                    && ItemStack.matches(rerollLapisBefore, menu.inputs().getItem(2))
+                                    && ItemStack.matches(rerollRelicBefore, menu.inputs().getItem(4)),
+                            "Cosmetic reroll charged an unrelated input item");
+                    ItemStack rerolled = menu.inputs().getItem(0);
+                    String beforeStyle = EnhancementData.style(weaponBeforeReroll);
+                    String afterStyle = EnhancementData.style(rerolled);
+                    require(EnhancementData.isKnownStyle(afterStyle), "Cosmetic reroll produced an unknown style");
+                    ItemStack normalized = rerolled.copy();
+                    EnhancementData.setStyle(normalized, beforeStyle);
+                    require(ItemStack.matches(weaponBeforeReroll, normalized),
+                            "Actual client reroll changed weapon data other than cosmetic style");
+                    REPORT.put("actualRerollPacket", Map.of("status", "PASS", "path", "visible active Reroll style button callback and quoted payload",
+                            "styleBefore", beforeStyle, "styleAfter", afterStyle, "styleChanged", !beforeStyle.equals(afterStyle),
+                            "prismsConsumed", 1, "xpUnchanged", true, "otherInputsUnchanged", true, "onlyStyleMayChange", true));
+                    captureRerollAfter = true;
+                    if (!rerollAfterShot) return;
                     mc.player.closeContainer();
                     // F1 also hides the first-person weapon; keep native hand
                     // and HUD visible so these captures actually show it.
@@ -247,7 +312,7 @@ public final class ForgeVisualVerification {
                     next(Stage.REDUCED);
                 }
                 case REDUCED -> {
-                    if (ticksInStage < 240) return;
+                    if (ticksInStage < 240 || !reducedShot) return;
                     var now = WeaponEffects.diagnostics();
                     reducedParticles = now.emittedParticles() - baseline.emittedParticles();
                     require(reducedParticles > 0 && reducedParticles < fullParticles / 2,
@@ -299,6 +364,12 @@ public final class ForgeVisualVerification {
             } else if (captureUnlocked && !unlockedShot && mc.screen instanceof ForgeScreen) {
                 capture(mc, "forge-plus12-ready.png");
                 unlockedShot = true;
+            } else if (captureRerollBefore && !rerollBeforeShot && mc.screen instanceof ForgeScreen) {
+                capture(mc, "forge-style-before-reroll.png");
+                rerollBeforeShot = true;
+            } else if (captureRerollAfter && !rerollAfterShot && mc.screen instanceof ForgeScreen) {
+                capture(mc, "forge-style-after-reroll.png");
+                rerollAfterShot = true;
             }
             if (mc.screen != null) return;
             long now = mc.level.getGameTime();
@@ -313,6 +384,11 @@ public final class ForgeVisualVerification {
                     && now - lastArcTick >= 2 && now - lastArcTick <= 4) {
                 capture(mc, "weapon-plus13-arcs-aura.png");
                 arcShot = true;
+            } else if (stage == Stage.REDUCED && !reducedShot && ticksInStage > 20
+                    && now - lastArcTick >= 2 && now - lastArcTick <= 4) {
+                require(ClientEffectsConfig.mode() == EffectSchedule.Mode.REDUCED, "Reduced capture mode changed unexpectedly");
+                capture(mc, "weapon-plus13-effects-reduced.png");
+                reducedShot = true;
             } else if (stage == Stage.OFF && !offShot && ticksInStage > 20) {
                 capture(mc, "weapon-plus13-effects-off.png");
                 offShot = true;
@@ -412,7 +488,8 @@ public final class ForgeVisualVerification {
                 && List.of("Enhance", "Unlock", "Reroll style").contains(button.getMessage().getString())) {
             require(!button.active, "Forge did not mark its pending quote after pressing " + label);
         }
-        REPORT.put(label.toLowerCase(java.util.Locale.ROOT) + "ButtonPendingLock", true);
+        String action = label.equals("Reroll style") ? "reroll" : label.toLowerCase(java.util.Locale.ROOT);
+        REPORT.put(action + "ButtonPendingLock", true);
     }
 
     private static void equip(Minecraft mc, int tier, String style) {
@@ -493,10 +570,11 @@ public final class ForgeVisualVerification {
         if (finished) return;
         finished = true;
         REPORT.put("status", failure == null ? "PASS" : "FAIL");
+        REPORT.put("finishedAt", java.time.Instant.now().toString());
         REPORT.put("lastStage", stage.toString());
         REPORT.put("screenshots", IMAGES);
         REPORT.put("captureMethod", "Native Minecraft main render target after RenderFrameEvent.Post; 1280x800, no image compositing");
-        REPORT.put("fixtureNote", "Actual forge block interaction and visible Unlock/Enhance button callbacks use gameplay entry points and the screen's pending-quote lock. Tiered visual weapons are server-synchronized test fixtures, not claimed random upgrade successes.");
+        REPORT.put("fixtureNote", "Actual forge block interaction and visible Unlock/Enhance/Reroll style button callbacks use gameplay entry points and the screen's pending-quote lock. Tiered visual weapons, including the pre-reroll +13 Aurora weapon, are server-synchronized test fixtures, not claimed random upgrade successes. The reroll outcome is the actual server roll and may retain the same style.");
         if (failure != null) {
             REPORT.put("failure", failure.toString());
             failure.printStackTrace();

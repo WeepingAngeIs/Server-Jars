@@ -7,14 +7,44 @@ group = 'dev.anya.enhancement'
 base { archivesName = 'Enhancement-Forge-1.21.1' }
 java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
 
+jar {
+    archiveClassifier = 'nf21.1.249'
+    manifest { attributes('Implementation-Title': 'Enhancement Forge', 'Implementation-Version': project.version) }
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+def productionJar = tasks.named('jar', Jar)
+def productionJarFile = productionJar.flatMap { it.archiveFile }
+def packagedRuntimeManifest = layout.buildDirectory.file('packaged-runtime.json')
+def sha256Of = { File archive ->
+    java.security.MessageDigest.getInstance('SHA-256').digest(archive.bytes).encodeHex().toString()
+}
+def writePackagedRuntimeManifest = tasks.register('writePackagedRuntimeManifest') {
+    dependsOn productionJar
+    inputs.file(productionJarFile)
+    inputs.property('archivePath', productionJarFile.map { it.asFile.absolutePath })
+    inputs.property('modVersion', project.version.toString())
+    inputs.property('neoForge', neo_version)
+    outputs.file(packagedRuntimeManifest)
+    doLast {
+        def archive = productionJarFile.get().asFile
+        def payload = [path: archive.canonicalPath, file: archive.name, bytes: archive.length(),
+                       sha256: sha256Of(archive), modVersion: project.version.toString(),
+                       minecraft: '1.21.1', compiledForNeoForge: neo_version,
+                       expectedJavaRuntimeVersion: '21.0.13.1+2-LTS']
+        packagedRuntimeManifest.get().asFile.text = groovy.json.JsonOutput.prettyPrint(
+                groovy.json.JsonOutput.toJson(payload)) + '\n'
+    }
+}
+tasks.named('assemble') { dependsOn writePackagedRuntimeManifest }
+
 sourceSets {
     verification {
+        // The harness compiles against the mod, but the game must load its packaged JAR.
         compileClasspath += sourceSets.main.output
-        runtimeClasspath += sourceSets.main.output
     }
     visualVerification {
         compileClasspath += sourceSets.main.output
-        runtimeClasspath += sourceSets.main.output
     }
 }
 configurations {
@@ -22,6 +52,28 @@ configurations {
     verificationRuntimeOnly.extendsFrom runtimeOnly
     visualVerificationImplementation.extendsFrom implementation
     visualVerificationRuntimeOnly.extendsFrom runtimeOnly
+}
+def verifyPackagedRuntimeInputs = tasks.register('verifyPackagedRuntimeInputs') {
+    dependsOn productionJar
+    doLast {
+        def archive = productionJarFile.get().asFile.canonicalFile
+        def expectedPath = providers.gradleProperty('enhancementforgeExpectedJarPath').orNull
+        def expectedSha = providers.gradleProperty('enhancementforgeExpectedJarSha256').orNull
+        if (expectedPath == null || file(expectedPath).canonicalFile != archive
+                || expectedSha == null || !(expectedSha ==~ /[0-9a-f]{64}/)
+                || !archive.isFile() || sha256Of(archive) != expectedSha) {
+            throw new GradleException('Packaged runtime must match the exact pre-hashed JAR supplied by the hosted launcher')
+        }
+        def productionOutputs = sourceSets.main.output.files.collect { it.canonicalFile }.toSet()
+        [sourceSets.verification, sourceSets.visualVerification].each { harness ->
+            def runtimeFiles = harness.runtimeClasspath.files.collect { it.canonicalFile }.toSet()
+            def leakedOutputs = runtimeFiles.intersect(productionOutputs)
+            if (!leakedOutputs.isEmpty() || !runtimeFiles.contains(archive)) {
+                throw new GradleException("${harness.name} must load the packaged JAR with no main output directories: ${leakedOutputs}")
+            }
+            logger.lifecycle("PACKAGED_RUNTIME_CLASSPATH_PASS ${harness.name}: ${archive.name}; SHA-256=${expectedSha}; main output directories absent")
+        }
+    }
 }
 neoForge {
     version = neo_version
@@ -36,30 +88,38 @@ neoForge {
         verificationServer {
             server()
             sourceSet = sourceSets.verification
-            loadedMods = [mods.enhancementforge, mods.enhancementforge_verification]
+            loadedMods = [mods.enhancementforge_verification]
+            taskBefore verifyPackagedRuntimeInputs
             gameDirectory = project.file('run-verification')
             programArgument '--nogui'
             jvmArgument '-Xmx3G'
             systemProperty 'enhancementforge.verificationDir', project.file('build/verification').absolutePath
+            systemProperty 'enhancementforge.expectedJarPath', productionJarFile.get().asFile.absolutePath
+            systemProperty 'enhancementforge.expectedJarSha256', providers.gradleProperty('enhancementforgeExpectedJarSha256').getOrElse('')
+            systemProperty 'enhancementforge.expectedModVersion', project.version.toString()
+            systemProperty 'enhancementforge.runtimeVariant', providers.gradleProperty('enhancementforgeRuntimeVariant').getOrElse('')
         }
         visualClient {
             client()
             sourceSet = sourceSets.visualVerification
-            loadedMods = [mods.enhancementforge, mods.enhancementforge_visual]
+            loadedMods = [mods.enhancementforge_visual]
+            taskBefore verifyPackagedRuntimeInputs
             gameDirectory = project.file('run-visual')
             programArguments.addAll('--quickPlaySingleplayer', 'ForgeVisual', '--username', 'ForgeReviewer', '--width', '1280', '--height', '800')
             jvmArgument '-Xmx3G'
             systemProperty 'enhancementforge.visualDir', project.file('build/visual').absolutePath
+            systemProperty 'enhancementforge.expectedJarPath', productionJarFile.get().asFile.absolutePath
+            systemProperty 'enhancementforge.expectedJarSha256', providers.gradleProperty('enhancementforgeExpectedJarSha256').getOrElse('')
+            systemProperty 'enhancementforge.expectedModVersion', project.version.toString()
+            systemProperty 'enhancementforge.runtimeVariant', 'visual'
         }
     }
 }
 repositories { mavenCentral() }
 dependencies {
+    // NeoForge discovers these external mod JARs; only the non-shipping harnesses use dev folders.
+    verificationRuntimeOnly files(productionJarFile)
+    visualVerificationRuntimeOnly files(productionJarFile)
     verificationRuntimeOnly fileTree(dir: 'verification-libs', include: '*.jar')
 }
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
-jar {
-    manifest { attributes('Implementation-Title': 'Enhancement Forge', 'Implementation-Version': project.version) }
-    preserveFileTimestamps = false
-    reproducibleFileOrder = true
-}

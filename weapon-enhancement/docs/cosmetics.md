@@ -80,6 +80,13 @@ check tier gates, Full/Reduced/Off, stable seed phase, and per-weapon limits dir
 `WeaponEffects.diagnostics()` exposes actual client emission totals by effect type
 and the maximum seen in one tick, plus actually submitted connected arc segments,
 for the hosted graphical smoke test. Captures retain the native first-person
-weapon and HUD. A real client
-still needs to confirm the renderer integration and visual readability; successful
-schedule tests alone are not a screenshot or a full modpack compatibility result.
+weapon and HUD. The separate actual graphical-client stage loads the production
+JAR, captures the forge before/after a real server cosmetic reroll, and captures
++7 shine, +12 sparks, and +13 Full/Reduced/Off and third-person effects. Original
+1280×800 captures are hashed and mapped to their scenario, exact JAR, commit and
+GitHub Actions run in `delivery/screenshot-provenance.json`. A reroll can retain the
+same style; its report records the actual result. Controlled tier/style fixtures
+make rare effects observable without claiming they were earned by random upgrades.
+Headless schedule checks have no screenshots. The graphical run is standalone;
+it does not establish full modpack, shader, custom-model, or Apotheosis client
+rendering compatibility.

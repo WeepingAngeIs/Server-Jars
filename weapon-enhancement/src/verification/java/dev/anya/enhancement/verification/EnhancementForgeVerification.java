@@ -19,6 +19,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
@@ -96,6 +97,7 @@ public final class EnhancementForgeVerification {
 
     private final JsonArray cases = new JsonArray();
     private final JsonObject observations = new JsonObject();
+    private final Map<String, Object> runtimeIdentity = new LinkedHashMap<>();
     private MinecraftServer server;
     private FakePlayer player;
     private int failures;
@@ -116,6 +118,7 @@ public final class EnhancementForgeVerification {
         report.addProperty("apotheosisLoaded", ModList.get().isLoaded("apotheosis"));
         report.addProperty("apothicEnchantingLoaded", ModList.get().isLoaded("apothic_enchanting"));
         try {
+            VerificationRuntimeIdentity.verify(runtimeIdentity, false);
             player = FakePlayerFactory.getMinecraft(server.overworld());
             resetPlayer(player);
             runCase("required_runtime_mods", this::requiredRuntimeMods);
@@ -138,6 +141,7 @@ public final class EnhancementForgeVerification {
         } finally {
             report.add("cases", cases);
             report.add("observations", observations);
+            report.add("runtimeIdentity", new GsonBuilder().create().toJsonTree(runtimeIdentity));
             report.addProperty("caseCount", cases.size());
             report.addProperty("failureCount", failures);
             report.addProperty("status", failures == 0 ? "PASS" : "FAIL");

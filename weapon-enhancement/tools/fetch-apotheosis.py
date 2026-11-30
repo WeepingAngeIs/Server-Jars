@@ -50,11 +50,14 @@ def install(version):
             install(releases[0])
 
 try:
-    install(get('version/'+ROOT_VERSION))
+    root = get('version/'+ROOT_VERSION)
+    if root['project_id'] != 'rqFWfVlz' or root['version_number'] != '1.21.1-8.9.0':
+        raise ValueError('Pinned dependency must be the official Apotheosis 1.21.1-8.9.0 version')
+    install(root)
     (directory/'READY').write_text('Apotheosis and official required dependencies hash-verified.\n')
     result = {'status':'AVAILABLE','root_version_id':ROOT_VERSION,'files':records}
 except Exception as exc:
-    # Baseline remains a valid standalone test; unavailable compatibility cannot be claimed.
+    # Preserve the diagnostic reason. The workflow requires READY and stops here if unavailable.
     shutil.rmtree(directory)
     directory.mkdir()
     result = {'status':'NOT_AVAILABLE','reason':str(exc),'files':records}

@@ -9,10 +9,13 @@ displayName="Enhancement Forge"
 authors="anya6666"
 description='''A configurable Fluorite weapon forge with compatible enchantments, permanent ascension unlocks, and cosmetic weapon styles.'''
 
+[features.enhancementforge]
+javaVersion="[21,)"
+
 [[dependencies.enhancementforge]]
 modId="neoforge"
 type="required"
-versionRange="[21.1.255,)"
+versionRange="[21.1.249,21.2)"
 ordering="NONE"
 side="BOTH"
 
