@@ -71,6 +71,10 @@ public final class RecoveryServer {
     private float incomingBefore, incomingAfter;
 
     public RecoveryServer() {
+        if (PHASE.equals("full-inventory")) {
+            new FullInventoryServer();
+            return;
+        }
         NeoForge.EVENT_BUS.addListener(this::started);
         NeoForge.EVENT_BUS.addListener(this::joined);
         NeoForge.EVENT_BUS.addListener(this::tick);

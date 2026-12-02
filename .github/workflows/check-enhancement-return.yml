@@ -58,17 +58,17 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y xvfb libgl1-mesa-dri libglx-mesa0 libopenal1 libxrandr2 libxcursor1 libxinerama1
-      - name: Normal Loyalty return and walking ground pickup
+      - name: Full inventory return, native slot release and reopen
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
           ALSOFT_DRIVERS: 'null'
-        run: python3 tools/run-return.py
+        run: python3 tools/run-full-inventory.py
       - name: Consolidate original evidence with exact candidate provenance
-        run: python3 tools/audit-evidence.py
-      - name: Upload one named trident evidence artifact
+        run: python3 tools/audit-full-inventory.py
+      - name: Upload one named full-inventory evidence artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: Enhancement-Forge-249-trident-evidence
+          name: Enhancement-Forge-249-full-inventory-evidence
           path: verification/enhancement-forge-return/build/delivery/
           retention-days: 7
           if-no-files-found: error
@@ -76,7 +76,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: Enhancement-Forge-trident-diagnostics
+          name: Enhancement-Forge-full-inventory-diagnostics
           path: |
             verification/enhancement-forge-return/build/evidence/
             verification/enhancement-forge-return/run-server/logs/

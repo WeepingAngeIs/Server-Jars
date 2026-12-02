@@ -1,5 +1,9 @@
 # Enhancement Forge: normal trident return and pickup
 
+The current hosted workflow advances only the new [full-inventory return case](full-inventory.md).
+The four normal cases below retain their successful run `46848313466`; they are
+not rerun by the full-inventory phase.
+
 This independent, non-shipping fixture adds only the previously unfinished
 Loyalty return and ground pickup checks. Production `weapon-enhancement` and the
 two prior successful workflows are unchanged. The new workflow's paths do not
