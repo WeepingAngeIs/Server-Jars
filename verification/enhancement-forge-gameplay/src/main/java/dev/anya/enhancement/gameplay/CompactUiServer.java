@@ -37,6 +37,7 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 /** A native compact-screen input check. No production rendering or gameplay code is replaced. */
 final class CompactUiServer {
+    private static final boolean VISUAL_ONLY = PHASE.equals("ui-visual");
     private static final BlockPos FORGE = new BlockPos(0, 240, 3);
     private static final AABB ARENA = new AABB(-15, 230, -15, 15, 255, 30);
     private final Map<String, Object> report = new LinkedHashMap<>();
@@ -161,8 +162,18 @@ final class CompactUiServer {
                 verifyUnchangedQuote();
                 for (int y = 240; y <= 243; y++)
                     server.overworld().setBlockAndUpdate(new BlockPos(3, y, 4), Blocks.LIME_CONCRETE.defaultBlockState());
-                report.put("liveWorldChangeWhileMenuOpen", "Right-hand vanilla pillar changed pink to lime while the same forge menu remained open");
+                report.put("liveWorldChangeWhileMenuOpen", "The vanilla pillar at world X=3 changed pink to lime while the same forge menu remained open");
                 transition("REDUCED");
+            } else if (VISUAL_ONLY && stage.equals("REDUCED") && action.equals("clean_visual_captured")) {
+                verifyUnchangedQuote();
+                report.put("status", "PASS");
+                report.put("caseCount", 0);
+                report.put("visualCaseCount", 1);
+                report.put("scope", "Rendered visibility follow-up only; native input cycle and close/reopen remain verified by run 46940855523");
+                report.put("serverQuoteAndItemsUnchanged", true);
+                report.put("finishedAt", Instant.now().toString());
+                write(OUT.resolve("server-result.json"), report);
+                transition("DISCONNECT");
             } else if (stage.equals("REDUCED") && action.equals("effects_cycled")) {
                 verifyUnchangedQuote();
                 require(server.getTickCount() - openTick >= 30, "Insufficient live menu observation");

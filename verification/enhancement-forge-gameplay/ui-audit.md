@@ -1,5 +1,29 @@
 # Enhancement Forge station visibility audit
 
+## Clean capture follow-up
+
+The compact native input case passed in
+[run 46940855523](https://github.com/WeepingAngeIs/Server-Jars/actions/runs/46940855523)
+at harness commit `a1b386ccde3e6863e89e5e2cb32a6c6a2030032e`.
+Inspection of its original images found that vanilla join/recipe toasts covered
+part of the panel. The native cycle, item return, and Escape/reopen results remain
+green and are reused. The current workflow selects a separate `ui-visual`
+capture mode, which does not repeat that complete native case.
+
+Only this non-shipping capture fixture dismisses vanilla toast notifications and
+places its cursor off-panel through the native MouseHandler move callback; Xvfb
+did not deliver GLFW cursor-warp events in the first run. No production UI or
+vanilla renderer is patched, and no image is edited. Three new original renders
+show the world before opening, the existing compact forge and Reduced effects
+with a live world landmark changing color. The complete prior UI evidence is
+preserved unchanged under `reused/46940855523/`, including the normal-size
+captures with their original run IDs.
+
+The follow-up artifact is `Enhancement-Forge-249-ui-visibility-evidence`.
+`ui-visibility-evidence.json` separates its exact run/commit and visual scope
+from the reused native-input checks. This does not certify coexistence with
+unrelated toasts, shaders or third-party overlays.
+
 The production candidate remains byte-for-byte unchanged:
 `Enhancement-Forge-1.21.1-0.1.0-nf21.1.249.jar`, 80,655 bytes, SHA-256
 `819c37b8b863f9b7120bad04fb0916de801a6a8c1a73bcab546aec5aad75c9ed`.

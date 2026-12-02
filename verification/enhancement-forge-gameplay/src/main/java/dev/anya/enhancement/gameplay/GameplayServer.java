@@ -71,7 +71,7 @@ public final class GameplayServer {
     private static final BlockPos FORGE = new BlockPos(2, 240, 1);
 
     public GameplayServer() {
-        if (PHASE.equals("ui-compact")) {
+        if (PHASE.equals("ui-compact") || PHASE.equals("ui-visual")) {
             new CompactUiServer();
             return;
         }

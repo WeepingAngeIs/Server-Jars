@@ -4,13 +4,15 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import time
 
 assert os.environ.get('GITHUB_ACTIONS') == 'true' and os.environ.get('RUNNER_ENVIRONMENT') == 'github-hosted'
 jar = Path('candidate/Enhancement-Forge-1.21.1-0.1.0-nf21.1.249.jar')
 expected = '819c37b8b863f9b7120bad04fb0916de801a6a8c1a73bcab546aec5aad75c9ed'
 assert jar.stat().st_size == 80655 and hashlib.sha256(jar.read_bytes()).hexdigest() == expected
-phase = 'ui-compact'
+assert sys.argv[1:] in ([], ['--visual-only'])
+phase = 'ui-visual' if sys.argv[1:] else 'ui-compact'
 out = Path('build/evidence')/phase
 out.mkdir(parents=True, exist_ok=True)
 assert not (out/'SERVER_READY.json').exists(), 'Do not reuse stale process evidence'
@@ -50,7 +52,8 @@ with (out/'server.log').open('w') as server_log, (out/'client.log').open('w') as
 assert hashlib.sha256(jar.read_bytes()).hexdigest() == expected
 (Path('build/evidence')/'process-provenance.json').write_text(json.dumps({
     'process': process, 'candidateSha256': expected,
-    'scope': 'One new compact native-input case; normal-size UI, ranged, Apotheosis and trident cases reused without rerunning',
-    'retainedSuccessfulRuns': ['46534826416', '46833746711', '46848313466', '46933515037']
+    'scope': ('Separate clean rendered visibility follow-up; prior compact native input and all gameplay cases reused'
+              if phase == 'ui-visual' else 'One new compact native-input case; normal-size UI and prior gameplay cases reused'),
+    'retainedSuccessfulRuns': ['46534826416', '46833746711', '46848313466', '46933515037', '46940855523']
 }, indent=2) + '\n')
-print('COMPACT_NATIVE_UI_CLIENT_SERVER_PASS', flush=True)
+print(('CLEAN_RENDERED_UI_FOLLOWUP_PASS' if phase == 'ui-visual' else 'COMPACT_NATIVE_UI_CLIENT_SERVER_PASS'), flush=True)

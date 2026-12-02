@@ -32,6 +32,7 @@ import org.lwjgl.glfw.GLFW;
 
 /** Uses the real screen's native mouse/key entry points, not Button.onPress or direct gameplay calls. */
 final class CompactUiClient {
+    private static final boolean VISUAL_ONLY = PHASE.equals("ui-visual");
     private static final Map<String, Object> REPORT = new LinkedHashMap<>();
     private static final List<Map<String, Object>> IMAGES = new ArrayList<>(), ACTIONS = new ArrayList<>();
     private static final Set<String> CAPTURED = new HashSet<>();
@@ -43,6 +44,7 @@ final class CompactUiClient {
     static void install() {
         NeoForge.EVENT_BUS.addListener(CompactUiClient::tick);
         NeoForge.EVENT_BUS.addListener(CompactUiClient::frame);
+        if (VISUAL_ONLY) NeoForge.EVENT_BUS.addListener(CompactUiClient::prepareVisualFrame);
     }
 
     private static void tick(ClientTickEvent.Post event) {
@@ -138,6 +140,11 @@ final class CompactUiClient {
             } else if (stage.equals("REDUCED")) {
                 if (!(mc.screen instanceof ForgeScreen screen)) return;
                 verifyLayout(mc, screen);
+                if (VISUAL_ONLY && CAPTURED.contains("compact-effects-reduced.png")) {
+                    REPORT.put("visualFollowup", "PASS: original live-world captures after dismissing disposable join/recipe toasts; native input results reused from run 46940855523");
+                    control("clean_visual_captured");
+                    return;
+                }
                 if (CAPTURED.contains("compact-effects-reduced.png") && stageTicks % 6 == 0) {
                     if (effectsStep == 0) {
                         clickButton(mc, "Effects: Reduced");
@@ -235,6 +242,23 @@ final class CompactUiClient {
         GLFW.glfwFocusWindow(mc.getWindow().getWindow());
         GLFW.glfwSetCursorPos(mc.getWindow().getWindow(), 20, 100);
     }
+    private static void prepareVisualFrame(RenderFrameEvent.Pre event) {
+        if (finished || !configured) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.level == null) return;
+        try {
+            // Capture preparation only in the non-shipping visual fixture. No game UI is patched.
+            mc.getToasts().clear();
+            if (mc.screen instanceof ForgeScreen) {
+                // Xvfb did not deliver GLFW cursor-warp callbacks in the first run. Enter the same
+                // native MouseHandler callback at an off-panel position; do not edit the image.
+                var callback = mc.mouseHandler.getClass().getDeclaredMethod("onMove", long.class, double.class, double.class);
+                callback.setAccessible(true);
+                callback.invoke(mc.mouseHandler, mc.getWindow().getWindow(), 20.0, 100.0);
+            }
+            REPORT.put("capturePreparation", "Disposable vanilla toast queue cleared; native MouseHandler.onMove callback placed the pointer off-panel under Xvfb. No production rendering modification or image editing.");
+        } catch (Throwable failure) { finish(mc, failure); }
+    }
     private static void frame(RenderFrameEvent.Post event) {
         if (finished || !configured) return;
         Minecraft mc = Minecraft.getInstance();
@@ -247,7 +271,7 @@ final class CompactUiClient {
                 capture(mc, "compact-forge-ready.png", "Compact existing forge: exact +12 odds/costs/downgrade preview, Full effects and world on both sides");
             else if (stage.equals("REDUCED") && mc.screen instanceof ForgeScreen && stageTicks >= 10
                     && mc.level.getBlockState(new BlockPos(3, 241, 4)).is(Blocks.LIME_CONCRETE))
-                capture(mc, "compact-effects-reduced.png", "Native Effects click selected Reduced; live right-hand pillar updated pink to lime while menu stayed open");
+                capture(mc, "compact-effects-reduced.png", "Native Effects click selected Reduced; live pillar at world X=3 updated pink to lime while menu stayed open");
             else if (stage.equals("REOPENED") && mc.screen instanceof ForgeScreen && stageTicks >= 10)
                 capture(mc, "compact-forge-reopened.png", "New station screen after native Escape and ordinary block use; empty tray and readable existing instructions");
         } catch (Throwable failure) { finish(mc, failure); }
@@ -275,7 +299,9 @@ final class CompactUiClient {
         REPORT.put("screenshots", IMAGES);
         REPORT.put("finishedAt", Instant.now().toString());
         REPORT.put("captureMethod", "Original native 1280x800 Minecraft framebuffer; no editing, compositing or generated imagery");
-        REPORT.put("scope", "One new compact GUI input case; real non-OP Survival multiplayer client, native mouse hit testing and Escape; controlled aiming and fixture setup");
+        REPORT.put("scope", VISUAL_ONLY
+                ? "Separate rendered visibility follow-up; controlled setup/aiming and native station loading. Full input cycle and Escape/reopen results belong to prior run 46940855523."
+                : "One new compact GUI input case; real non-OP Survival multiplayer client, native mouse hit testing and Escape; controlled aiming and fixture setup");
         if (failure != null) { REPORT.put("failure", failure.toString()); failure.printStackTrace(); }
         try {
             if (failure != null) capture(mc, "failure.png", "Original framebuffer at failure; diagnostic only");
