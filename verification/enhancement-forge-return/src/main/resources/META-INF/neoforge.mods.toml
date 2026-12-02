@@ -1,0 +1,25 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+[[mods]]
+modId="enhancementforge_return_verify"
+version="1.0.0"
+displayName="Enhancement Forge disposable trident recovery verifier"
+[[dependencies.enhancementforge_return_verify]]
+modId="enhancementforge"
+type="required"
+versionRange="[0.1.0]"
+ordering="AFTER"
+side="BOTH"
+[[dependencies.enhancementforge_return_verify]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.249]"
+ordering="NONE"
+side="BOTH"
+[[dependencies.enhancementforge_return_verify]]
+modId="apotheosis"
+type="required"
+versionRange="[8.9.0]"
+ordering="AFTER"
+side="BOTH"

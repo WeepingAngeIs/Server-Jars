@@ -1,0 +1,54 @@
+{
+  "status": "AVAILABLE",
+  "root_version_id": "veL1ccTb",
+  "files": [
+    {
+      "project_id": "rqFWfVlz",
+      "version_id": "veL1ccTb",
+      "version": "1.21.1-8.9.0",
+      "filename": "Apotheosis-1.21.1-8.9.0.jar",
+      "sha256": "23a8b4a21d0d8744f097c77c8a96fcba14c4b95f3b1bb542412f40dab272872e",
+      "url": "https://cdn.modrinth.com/data/rqFWfVlz/versions/veL1ccTb/Apotheosis-1.21.1-8.9.0.jar"
+    },
+    {
+      "project_id": "tCkE8p2N",
+      "version_id": "B5zbSVlT",
+      "version": "1.21.1-9.9.4",
+      "filename": "Placebo-1.21.1-9.9.4.jar",
+      "sha256": "d8952c019d6e54befe37155bc9876985ec57bf73dd33872115c7a65ac6bceba0",
+      "url": "https://cdn.modrinth.com/data/tCkE8p2N/versions/B5zbSVlT/Placebo-1.21.1-9.9.4.jar"
+    },
+    {
+      "project_id": "nU0bVIaL",
+      "version_id": "BIogJv2D",
+      "version": "1.21.1-93-neoforge",
+      "filename": "Patchouli-1.21.1-93-NEOFORGE.jar",
+      "sha256": "959af52ed6640c316c3a8469203420be4aeea11ad6603890ba83bf48f5d9f993",
+      "url": "https://cdn.modrinth.com/data/nU0bVIaL/versions/BIogJv2D/Patchouli-1.21.1-93-NEOFORGE.jar"
+    },
+    {
+      "project_id": "DGaH8Rh0",
+      "version_id": "64fZbLnj",
+      "version": "1.21.1-2.11.0",
+      "filename": "ApothicAttributes-1.21.1-2.11.0.jar",
+      "sha256": "17c42bb6dd5c0d820fe090e1bb5959578cd5ab7b70caf98a2a59b319fcc7e1ba",
+      "url": "https://cdn.modrinth.com/data/DGaH8Rh0/versions/64fZbLnj/ApothicAttributes-1.21.1-2.11.0.jar"
+    },
+    {
+      "project_id": "DfxVkOAO",
+      "version_id": "pWfxcfO2",
+      "version": "1.21.1-1.4.0",
+      "filename": "ApothicSpawners-1.21.1-1.4.0.jar",
+      "sha256": "f0cbc52ad606997789c36fac94ae651ab7e2e21c841e26a952c64041cad9cdbe",
+      "url": "https://cdn.modrinth.com/data/DfxVkOAO/versions/pWfxcfO2/ApothicSpawners-1.21.1-1.4.0.jar"
+    },
+    {
+      "project_id": "pL8MtgqY",
+      "version_id": "JAQJkLJ1",
+      "version": "1.21.1-1.6.4",
+      "filename": "ApothicEnchanting-1.21.1-1.6.4.jar",
+      "sha256": "aff9837f45c1c981d47a9e60b780c37a151ef881937faf5f72092895104c8bbb",
+      "url": "https://cdn.modrinth.com/data/pL8MtgqY/versions/JAQJkLJ1/ApothicEnchanting-1.21.1-1.6.4.jar"
+    }
+  ]
+}
