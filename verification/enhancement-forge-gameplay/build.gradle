@@ -15,7 +15,7 @@ def verifyCandidate = tasks.register('verifyCandidate') {
         if (!candidate.isFile() || candidate.length() != 80655
                 || java.security.MessageDigest.getInstance('SHA-256').digest(candidate.bytes).encodeHex().toString() != expectedSha)
             throw new GradleException('The exact previously verified production JAR is required')
-        if (!['initial', 'restart', 'ui-compact', 'ui-visual', 'affixed-upgrade'].contains(phase)) throw new GradleException('Unknown gameplay phase')
+        if (!['initial', 'restart', 'ui-compact', 'ui-visual', 'affixed-upgrade', 'cosmetic-modes'].contains(phase)) throw new GradleException('Unknown gameplay phase')
         if (!sourceSets.main.runtimeClasspath.files.contains(candidate)) throw new GradleException('Packaged candidate absent from runtime')
         logger.lifecycle('EXACT_PREVIOUS_PRODUCTION_JAR_PASS ' + expectedSha)
     }

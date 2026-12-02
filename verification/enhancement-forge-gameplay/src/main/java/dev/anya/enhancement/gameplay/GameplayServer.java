@@ -71,6 +71,10 @@ public final class GameplayServer {
     private static final BlockPos FORGE = new BlockPos(2, 240, 1);
 
     public GameplayServer() {
+        if (PHASE.equals("cosmetic-modes")) {
+            new CosmeticModeServer();
+            return;
+        }
         if (PHASE.equals("affixed-upgrade")) {
             new AffixedUpgradeServer();
             return;

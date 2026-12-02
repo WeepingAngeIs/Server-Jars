@@ -1,4 +1,4 @@
-name: Enhancement Forge - affixed upgrade boundary
+name: Enhancement Forge - enchanted cosmetic modes
 
 on:
   push:
@@ -50,13 +50,13 @@ jobs:
           run-id: 46534826416
           github-token: ${{ github.token }}
           path: verification/enhancement-forge-gameplay/prior-evidence
-      - name: Reuse original clean compact capture and green native UI evidence
+      - name: Reuse passing affixed upgrade and original UI evidence
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: Enhancement-Forge-249-ui-visibility-evidence
-          run-id: 46946150503
+          name: Enhancement-Forge-249-affixed-upgrade-evidence
+          run-id: 46959916602
           github-token: ${{ github.token }}
-          path: verification/enhancement-forge-gameplay/prior-ui
+          path: verification/enhancement-forge-gameplay/prior-combined
       - name: Verify the safe fixture and exact published dependency hashes
         run: python3 tools/prepare-fixture.py
       - name: Compile only the non-shipping gameplay harness
@@ -65,17 +65,17 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y xvfb libgl1-mesa-dri libglx-mesa0 libopenal1 libxrandr2 libxcursor1 libxinerama1
-      - name: One new already-affixed native upgrade and duplicate-quote boundary
+      - name: One enchanted weapon native Reduced and Off cosmetic boundary
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
           ALSOFT_DRIVERS: 'null'
-        run: python3 tools/run-affixed-upgrade.py
+        run: python3 tools/run-cosmetic-modes.py
       - name: Consolidate original evidence with exact candidate provenance
-        run: python3 tools/audit-affixed-upgrade.py
-      - name: Upload one named affixed upgrade and original UI evidence artifact
+        run: python3 tools/audit-cosmetic-modes.py
+      - name: Upload one named cosmetic modes and retained evidence artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: Enhancement-Forge-249-affixed-upgrade-evidence
+          name: Enhancement-Forge-249-cosmetic-modes-evidence
           path: verification/enhancement-forge-gameplay/build/delivery/
           retention-days: 7
           if-no-files-found: error
@@ -83,7 +83,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: Enhancement-Forge-affixed-upgrade-diagnostics
+          name: Enhancement-Forge-cosmetic-modes-diagnostics
           path: |
             verification/enhancement-forge-gameplay/build/evidence/
             verification/enhancement-forge-gameplay/run-server/logs/
