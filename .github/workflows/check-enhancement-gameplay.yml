@@ -1,4 +1,4 @@
-name: Enhancement Forge - remaining gameplay verification
+name: Enhancement Forge - station UI audit
 
 on:
   push:
@@ -50,6 +50,13 @@ jobs:
           run-id: 46534826416
           github-token: ${{ github.token }}
           path: verification/enhancement-forge-gameplay/prior-evidence
+      - name: Reuse the passing normal-size UI captures without rerunning them
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: Enhancement-Forge-249-gameplay-evidence
+          run-id: 46833746711
+          github-token: ${{ github.token }}
+          path: verification/enhancement-forge-gameplay/prior-normal
       - name: Verify the safe fixture and exact published dependency hashes
         run: python3 tools/prepare-fixture.py
       - name: Compile only the non-shipping gameplay harness
@@ -58,17 +65,17 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y xvfb libgl1-mesa-dri libglx-mesa0 libopenal1 libxrandr2 libxcursor1 libxinerama1
-      - name: Ordinary-player ranged hits, real forge and cold restart
+      - name: Compact native station input and live-world visibility
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
           ALSOFT_DRIVERS: 'null'
-        run: python3 tools/run-gameplay.py
+        run: python3 tools/run-ui-audit.py
       - name: Consolidate original evidence with exact candidate provenance
-        run: python3 tools/audit-evidence.py
-      - name: Upload one named gameplay evidence artifact
+        run: python3 tools/audit-ui-evidence.py
+      - name: Upload one named station UI evidence artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: Enhancement-Forge-249-gameplay-evidence
+          name: Enhancement-Forge-249-ui-audit-evidence
           path: verification/enhancement-forge-gameplay/build/delivery/
           retention-days: 7
           if-no-files-found: error
@@ -76,7 +83,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: Enhancement-Forge-gameplay-diagnostics
+          name: Enhancement-Forge-ui-audit-diagnostics
           path: |
             verification/enhancement-forge-gameplay/build/evidence/
             verification/enhancement-forge-gameplay/run-server/logs/

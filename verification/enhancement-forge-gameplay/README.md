@@ -1,5 +1,9 @@
 # Enhancement Forge: remaining real gameplay checks
 
+The current workflow selects only the new [station UI audit](ui-audit.md).
+The previous ranged, Apotheosis and cold-restart results below remain attached
+to their original successful run and are not repeated by that UI-only mode.
+
 This is a non-shipping disposable verification fixture. The production mod stays
 in `weapon-enhancement`. No production source, enhancement cost, or cosmetic
 behavior is changed by this project. Its independent workflow path deliberately

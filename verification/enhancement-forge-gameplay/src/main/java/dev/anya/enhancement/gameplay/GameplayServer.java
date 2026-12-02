@@ -71,6 +71,10 @@ public final class GameplayServer {
     private static final BlockPos FORGE = new BlockPos(2, 240, 1);
 
     public GameplayServer() {
+        if (PHASE.equals("ui-compact")) {
+            new CompactUiServer();
+            return;
+        }
         NeoForge.EVENT_BUS.addListener(this::started);
         NeoForge.EVENT_BUS.addListener(this::joined);
         NeoForge.EVENT_BUS.addListener(this::tick);
