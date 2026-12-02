@@ -1,0 +1,87 @@
+name: Enhancement Forge - remaining gameplay verification
+
+on:
+  push:
+    branches: [codex/standalone-enhancement-forge]
+    paths:
+      - 'verification/enhancement-forge-gameplay/**'
+      - '.github/workflows/check-enhancement-gameplay.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: enhancement-gameplay-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  remaining-gameplay:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: verification/enhancement-forge-gameplay
+    steps:
+      - name: Check out only the disposable verification fixture
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          sparse-checkout: verification/enhancement-forge-gameplay
+          persist-credentials: false
+      - name: Exact Java 21.0.13.1+2 runtime
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21.0.13.1+2'
+          java-package: jdk
+          architecture: x64
+          force-download: true
+      - name: Standard free hosted Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.2.1'
+          cache-disabled: true
+      - name: Reuse the successful exact candidate and prior evidence
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: Enhancement-Forge-1.21.1-verified
+          run-id: 46534826416
+          github-token: ${{ github.token }}
+          path: verification/enhancement-forge-gameplay/prior-evidence
+      - name: Verify the safe fixture and exact published dependency hashes
+        run: python3 tools/prepare-fixture.py
+      - name: Compile only the non-shipping gameplay harness
+        run: gradle --no-daemon --console=plain classes
+      - name: Disposable software-rendering dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb libgl1-mesa-dri libglx-mesa0 libopenal1 libxrandr2 libxcursor1 libxinerama1
+      - name: Ordinary-player ranged hits, real forge and cold restart
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          ALSOFT_DRIVERS: 'null'
+        run: python3 tools/run-gameplay.py
+      - name: Consolidate original evidence with exact candidate provenance
+        run: python3 tools/audit-evidence.py
+      - name: Upload one named gameplay evidence artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Enhancement-Forge-249-gameplay-evidence
+          path: verification/enhancement-forge-gameplay/build/delivery/
+          retention-days: 7
+          if-no-files-found: error
+      - name: Preserve concise diagnostics if a new check fails
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Enhancement-Forge-gameplay-diagnostics
+          path: |
+            verification/enhancement-forge-gameplay/build/evidence/
+            verification/enhancement-forge-gameplay/run-server/logs/
+            verification/enhancement-forge-gameplay/run-client/logs/
+            verification/enhancement-forge-gameplay/run-server/crash-reports/
+            verification/enhancement-forge-gameplay/run-client/crash-reports/
+          retention-days: 3
+          if-no-files-found: warn

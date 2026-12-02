@@ -1,0 +1,63 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.148'
+}
+version = '1.0.0'
+group = 'dev.anya.enhancement.gameplay'
+java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
+def candidate = file('candidate/Enhancement-Forge-1.21.1-0.1.0-nf21.1.249.jar')
+def expectedSha = '819c37b8b863f9b7120bad04fb0916de801a6a8c1a73bcab546aec5aad75c9ed'
+def phase = providers.gradleProperty('gameplayPhase').getOrElse('initial')
+def verifyCandidate = tasks.register('verifyCandidate') {
+    doLast {
+        if (System.getenv('GITHUB_ACTIONS') != 'true' || System.getenv('RUNNER_ENVIRONMENT') != 'github-hosted')
+            throw new GradleException('This fixture runs only on standard GitHub-hosted Actions')
+        if (!candidate.isFile() || candidate.length() != 80655
+                || java.security.MessageDigest.getInstance('SHA-256').digest(candidate.bytes).encodeHex().toString() != expectedSha)
+            throw new GradleException('The exact previously verified production JAR is required')
+        if (!['initial', 'restart'].contains(phase)) throw new GradleException('Unknown gameplay phase')
+        if (!sourceSets.main.runtimeClasspath.files.contains(candidate)) throw new GradleException('Packaged candidate absent from runtime')
+        logger.lifecycle('EXACT_PREVIOUS_PRODUCTION_JAR_PASS ' + expectedSha)
+    }
+}
+neoForge {
+    version = '21.1.249'
+    mods { enhancementforge_gameplay_verify { sourceSet sourceSets.main } }
+    runs {
+        gameplayServer {
+            server()
+            loadedMods = [mods.enhancementforge_gameplay_verify]
+            taskBefore verifyCandidate
+            gameDirectory = file('run-server')
+            programArgument '--nogui'
+            jvmArgument '-Xmx2G'
+            systemProperty 'enhancementforge.fixtureRole', 'server'
+        }
+        gameplayClient {
+            client()
+            loadedMods = [mods.enhancementforge_gameplay_verify]
+            taskBefore verifyCandidate
+            gameDirectory = file('run-client')
+            programArguments.addAll('--quickPlayMultiplayer', '127.0.0.1:25573', '--username', 'ForgeGameplay', '--width', '1280', '--height', '800')
+            jvmArgument '-Xmx3G'
+            systemProperty 'enhancementforge.fixtureRole', 'client'
+        }
+        configureEach {
+            systemProperty 'enhancementforge.expectedJarPath', candidate.absolutePath
+            systemProperty 'enhancementforge.expectedJarSha256', expectedSha
+            systemProperty 'enhancementforge.expectedModVersion', '0.1.0'
+            systemProperty 'enhancementforge.runtimeVariant', 'apotheosis'
+            systemProperty 'enhancementforge.gameplayPhase', phase
+            systemProperty 'enhancementforge.gameplayDir', file("build/evidence/${phase}").absolutePath
+            systemProperty 'enhancementforge.checkpointPath', file('run-server/fixture-checkpoint.json').absolutePath
+        }
+    }
+}
+repositories { mavenCentral() }
+dependencies {
+    implementation files(candidate)
+    runtimeOnly fileTree(dir: 'fixture-libs', include: '*.jar')
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+// This project is only a verification harness. It never builds a replacement production mod.
+tasks.named('jar') { enabled = false }
