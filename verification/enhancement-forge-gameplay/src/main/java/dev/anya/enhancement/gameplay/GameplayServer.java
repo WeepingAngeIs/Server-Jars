@@ -153,6 +153,8 @@ public final class GameplayServer {
         if (server == null || finished) return;
         try {
             require(server.getTickCount() - stageTick < (stage.equals("WAIT_CLIENT") ? 6000 : 1000), "Timed out in " + stage + " / " + (shot == null ? "join" : shot.id));
+            if ((stage.equals("AIM") || stage.equals("FLYING")) && target != null)
+                require(!target.isRemoved() && target.isAlive(), "Disposable target disappeared before the real projectile hit");
             JsonObject control = read(OUT.resolve("control.json"));
             if (text(control, "action").equals("client_failed")) throw new AssertionError("Client reported failure: " + text(control, "reason"));
             if (stage.equals("WAIT_CLIENT") && player != null && text(control, "action").equals("ready")) beginShot();
@@ -444,6 +446,10 @@ public final class GameplayServer {
         report.put("failure", failure.toString());
         report.put("stage", stage);
         report.put("shots", results);
+        if (target != null) report.put("failureTarget", Map.of("position", target.position().toString(),
+                "removed", target.isRemoved(), "alive", target.isAlive(), "health", target.getHealth()));
+        if (projectile != null) report.put("failureProjectile", Map.of("position", projectile.position().toString(),
+                "velocity", projectile.getDeltaMovement().toString(), "removed", projectile.isRemoved(), "ageTicks", projectile.tickCount));
         try {
             write(OUT.resolve("server-result.json"), report);
             write(OUT.resolve("state.json"), Map.of("stage", "FAIL", "reason", failure.toString()));
