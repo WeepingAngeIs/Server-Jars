@@ -1,4 +1,4 @@
-name: Enhancement Forge - native safe-tier XP guard
+name: Enhancement Forge - activated affixed melee comparison
 
 on:
   push:
@@ -50,11 +50,11 @@ jobs:
           run-id: 46534826416
           github-token: ${{ github.token }}
           path: verification/enhancement-forge-gameplay/prior-evidence
-      - name: Reuse passing cosmetics and matched sufficient control evidence
+      - name: Retain passing safe-tier guard and consolidated original evidence
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: Enhancement-Forge-249-cosmetic-modes-evidence
-          run-id: 46991430395
+          name: Enhancement-Forge-249-safe-tier-guard-evidence
+          run-id: 47031421915
           github-token: ${{ github.token }}
           path: verification/enhancement-forge-gameplay/prior-combined
       - name: Verify the safe fixture and exact published dependency hashes
@@ -65,17 +65,17 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y xvfb libgl1-mesa-dri libglx-mesa0 libopenal1 libxrandr2 libxcursor1 libxinerama1
-      - name: One native safe-tier insufficient-XP boundary
+      - name: Normal melee before and after one safe upgrade
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
           ALSOFT_DRIVERS: 'null'
-        run: python3 tools/run-safe-tier-guard.py
+        run: python3 tools/run-affixed-combat.py
       - name: Consolidate original evidence with exact candidate provenance
-        run: python3 tools/audit-safe-tier-guard.py
-      - name: Upload one named safe-tier guard and retained evidence artifact
+        run: python3 tools/audit-affixed-combat.py
+      - name: Upload one named affixed combat and retained evidence artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: Enhancement-Forge-249-safe-tier-guard-evidence
+          name: Enhancement-Forge-249-affixed-combat-evidence
           path: verification/enhancement-forge-gameplay/build/delivery/
           retention-days: 7
           if-no-files-found: error
@@ -83,7 +83,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: Enhancement-Forge-safe-tier-guard-diagnostics
+          name: Enhancement-Forge-affixed-combat-diagnostics
           path: |
             verification/enhancement-forge-gameplay/build/evidence/
             verification/enhancement-forge-gameplay/run-server/logs/

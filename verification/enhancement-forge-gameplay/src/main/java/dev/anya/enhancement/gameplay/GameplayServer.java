@@ -71,6 +71,10 @@ public final class GameplayServer {
     private static final BlockPos FORGE = new BlockPos(2, 240, 1);
 
     public GameplayServer() {
+        if (PHASE.equals("affixed-combat")) {
+            new AffixedCombatServer();
+            return;
+        }
         if (PHASE.equals("safe-tier-guard")) {
             new SafeTierGuardServer();
             return;
