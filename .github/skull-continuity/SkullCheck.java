@@ -49,17 +49,23 @@ public final class SkullCheck {
         String name() { return species + "-" + (shiny ? "shiny" : "normal"); }
         String command() { return "pokespawn " + species + " emo" + (shiny ? " shiny" : "") + " level=50"; }
     }
-    private record View(String name, double angle, double elevation) { }
+    private record View(String name, double angle, double elevation, double radiusMultiplier, double aimRise) { }
     private static final List<Specimen> SPECIMENS = List.of(
         new Specimen("ponyta", "0077_ponyta", false, 22.5 / 16, 11.7 / 16, 1.30),
         new Specimen("ponyta", "0077_ponyta", true, 22.5 / 16, 11.7 / 16, 1.30),
         new Specimen("rapidash", "0078_rapidash", false, 44.0 / 16, 18.8 / 16, 2.00),
         new Specimen("rapidash", "0078_rapidash", true, 44.0 / 16, 18.8 / 16, 2.00));
-    private static final List<View> VIEWS = List.of(
-        new View("front", 0, 0), new View("oblique", Math.PI / 4, Math.toRadians(22)),
-        new View("left", Math.PI / 2, 0), new View("right", -Math.PI / 2, 0));
+    private static final List<View> PRIMARY_VIEWS = List.of(
+        new View("front", 0, 0, 1, 0), new View("oblique", Math.PI / 4, Math.toRadians(22), 1, 0),
+        new View("left", Math.PI / 2, 0, 1, 0), new View("right", -Math.PI / 2, 0, 1, 0));
+    private static final List<View> EXTRA_VIEWS = List.of(
+        new View("top", 0, Math.toRadians(80), 1.65, 0.30),
+        new View("rear-left-oblique", Math.toRadians(145), Math.toRadians(35), 1.65, 0.30),
+        new View("rear-right-oblique", Math.toRadians(-145), Math.toRadians(35), 1.65, 0.30));
     private static final Path OUT = Path.of(System.getProperty("skull.receipts"));
     private static final String PHASE = System.getProperty("skull.phase");
+    private static final List<View> VIEWS = "baseline".equals(PHASE) ? EXTRA_VIEWS
+        : java.util.stream.Stream.concat(PRIMARY_VIEWS.stream(), EXTRA_VIEWS.stream()).toList();
     private static final Vec3 ORIGIN = new Vec3(0.5, 191, 0.5);
     private enum Stage { TITLE, WORLD, PREPARE, SPAWN, ENTITY, POSITION, SETTLE, CAPTURE, RELOAD, DONE }
     private Stage stage = Stage.TITLE;
@@ -256,8 +262,8 @@ public final class SkullCheck {
         View view = VIEWS.get(viewIndex);
         double scale = entity.getPokemon().getForm().getBaseScale() * entity.getPokemon().getEffectiveScale();
         require(scale > 0.1 && scale < 4, "SCALE_RANGE");
-        Vec3 aim = ORIGIN.add(0, spec.headY * scale, spec.headZ * scale);
-        double radius = spec.radius * scale;
+        Vec3 aim = ORIGIN.add(0, (spec.headY + view.aimRise) * scale, spec.headZ * scale);
+        double radius = spec.radius * scale * view.radiusMultiplier;
         double horizontal = radius * Math.cos(view.elevation);
         targetEye = aim.add(Math.sin(view.angle) * horizontal, radius * Math.sin(view.elevation), Math.cos(view.angle) * horizontal);
         yaw = (float) Math.toDegrees(Math.atan2(aim.z - targetEye.z, aim.x - targetEye.x)) - 90F;
@@ -377,9 +383,10 @@ public final class SkullCheck {
                 reload = mc.reloadResourcePacks();
                 step(Stage.RELOAD, 0);
             } else {
-                require(captures.size() == 32, "CAPTURE_MATRIX_INCOMPLETE");
+                require(captures.size() == SPECIMENS.size() * VIEWS.size() * 2, "CAPTURE_MATRIX_INCOMPLETE");
                 result.add("captures", captures);
                 result.addProperty("capture_count", captures.size());
+                result.addProperty("capture_set", "baseline".equals(PHASE) ? "additional_top_rear_views_only" : "all_seven_views_final_candidate");
                 result.addProperty("status", "native_capture_complete_visual_review_required");
                 Files.writeString(OUT.resolve("captured.json"), new GsonBuilder().setPrettyPrinting().create().toJson(result) + "\n");
                 stage = Stage.DONE;

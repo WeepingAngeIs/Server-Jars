@@ -34,9 +34,16 @@ jobs:
           run-id: 46296357715
           github-token: ${{ github.token }}
           path: dist/skull-continuity/base
+      - name: Recover existing baseline views without repeating them
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: emo-skull-native-evidence
+          run-id: 48472515410
+          github-token: ${{ github.token }}
+          path: dist/skull-continuity/prior-evidence
       - name: Verify baseline and construct the four-entry repair
         run: python3 .github/skull-continuity/prepare.py
-      - name: Capture matched actual world views before and after repair and reload
+      - name: Capture missing baseline angles and every final-candidate angle
         env:
           LIBGL_ALWAYS_SOFTWARE: 'true'
           ALSOFT_DRIVERS: 'null'

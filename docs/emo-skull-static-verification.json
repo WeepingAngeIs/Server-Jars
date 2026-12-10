@@ -1,12 +1,14 @@
 {
-  "candidate_sha256": "0aedbca403f27b2f52a21001222a0410ed325a9010cdeac2d6ab040f5435dfa0",
-  "candidate_bytes": 17681714,
+  "candidate_sha256": "104dc67004a1d528b36a4a8e6b943e81e3c2929706ae6ff46a495fff8a27045a",
+  "candidate_bytes": 17681780,
   "checks": [
     {
       "species": "ponyta",
       "source_part": "skulltop",
       "candidate_part": "head_angle_mesh_2",
-      "uv_faces_equal": 6,
+      "exact_uv_faces": 6,
+      "color_equivalent_faces": 0,
+      "source_texture_count": null,
       "source_mirrored_geometry_equal": true,
       "poses": {
         "standing": {
@@ -27,7 +29,9 @@
       "species": "ponyta",
       "source_part": "skullbottom",
       "candidate_part": "snout_mesh_2",
-      "uv_faces_equal": 6,
+      "exact_uv_faces": 6,
+      "color_equivalent_faces": 0,
+      "source_texture_count": null,
       "source_mirrored_geometry_equal": true,
       "poses": {
         "standing": {
@@ -45,10 +49,58 @@
       }
     },
     {
+      "species": "ponyta",
+      "source_part": "horn2",
+      "candidate_part": "head_angle_mesh_4",
+      "exact_uv_faces": 0,
+      "color_equivalent_faces": 6,
+      "source_texture_count": 7,
+      "source_mirrored_geometry_equal": true,
+      "poses": {
+        "standing": {
+          "float64": 1.028332974328805e-10,
+          "float32": 1.9073486328125e-06
+        },
+        "walking": {
+          "float64": 1.028332974328805e-10,
+          "float32": 1.9073486328125e-06
+        },
+        "airborne": {
+          "float64": 1.028332974328805e-10,
+          "float32": 1.9073486328125e-06
+        }
+      }
+    },
+    {
+      "species": "ponyta",
+      "source_part": "horn3",
+      "candidate_part": "head_angle_mesh_5",
+      "exact_uv_faces": 0,
+      "color_equivalent_faces": 6,
+      "source_texture_count": 7,
+      "source_mirrored_geometry_equal": true,
+      "poses": {
+        "standing": {
+          "float64": 7.840128546376945e-11,
+          "float32": 1.9073486328125e-06
+        },
+        "walking": {
+          "float64": 7.840128546376945e-11,
+          "float32": 1.9073486328125e-06
+        },
+        "airborne": {
+          "float64": 7.840128546376945e-11,
+          "float32": 1.9073486328125e-06
+        }
+      }
+    },
+    {
       "species": "rapidash",
       "source_part": "skulltop",
       "candidate_part": "head_angle_mesh_2",
-      "uv_faces_equal": 6,
+      "exact_uv_faces": 6,
+      "color_equivalent_faces": 0,
+      "source_texture_count": null,
       "source_mirrored_geometry_equal": true,
       "poses": {
         "standing": {
@@ -69,7 +121,9 @@
       "species": "rapidash",
       "source_part": "skullbottom",
       "candidate_part": "snout_mesh_4",
-      "uv_faces_equal": 6,
+      "exact_uv_faces": 6,
+      "color_equivalent_faces": 0,
+      "source_texture_count": null,
       "source_mirrored_geometry_equal": true,
       "poses": {
         "standing": {
@@ -98,6 +152,9 @@
     "float64": 2.3449331365554826e-10,
     "float32": 3.814697265625e-06
   },
+  "source_skull_uv_faces_exact": 24,
+  "ponyta_horn_uv_faces_color_equivalent_all_seven_textures": 12,
+  "intentional_nose_eye_jaw_alpha": "Unchanged texture bytes and exact original skull face rectangles preserve source masks.",
   "conclusion": "PASS static UV/scope/physical-bound verification; actual-client capture/reload remains separate.",
   "animation_argument": "Every original bone, animation byte, and original poser instruction is unchanged; added children are absent from all animation tracks. Matching parent-local corners inherit the same arbitrary animated ancestor transform in every pose."
 }

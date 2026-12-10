@@ -1,7 +1,8 @@
 """Repair only the two Emo skull UV nets in the exact cumulative Teams JAR.
 
 Cobblemon 1.8.4 derives box UV face extents from cube size.  These four
-fractional skull cubes were painted on integer box nets.  Give each skull
+fractional skull cubes were painted on integer box nets.  Two Ponyta horn
+segments also need their uniformly white authored UVs retained. Give each
 mesh its authored integer texel dimensions and retain its exact inflated
 physical bounds through a child-part scale, using the existing proven
 box_uv conversion.  The original textures and all intentional alpha holes
@@ -31,6 +32,16 @@ SKULLS = {
     "0078_rapidash/rapidash_emo": {
         ("head_angle", 1): ([170, 40], [9.6, 10.4, 9.75]),
         ("snout", 3): ([210, 40], [6.25, 5, 5.625]),
+    },
+}
+# Both authored horn segments sample uniform opaque white. Their zero-width
+# source UV strips cannot be represented with ordinary positive box dimensions.
+# This existing solid-white atlas net is color-equivalent on every face for
+# normal, shiny, emissive and alpha textures; physical geometry stays unchanged.
+HORNS = {
+    "0077_ponyta/ponyta_emo": {
+        ("head_angle", 3): ([51, 42], [0.75, 2.75, 0.75]),
+        ("head_angle", 4): ([53, 43], [0.5, 2.5, 0.5]),
     },
 }
 
@@ -65,6 +76,9 @@ def repair(source: Path, target: Path) -> dict:
         if old.testzip() is not None or len(old.namelist()) != len(set(old.namelist())):
             raise ValueError("The input archive must be valid with unique entries")
         for model, targets in SKULLS.items():
+            horn_targets = HORNS.get(model, {})
+            all_targets = {**targets, **horn_targets}
+            part_count = len(all_targets)
             geometry_path = PREFIX + "models/" + model + ".geo.json"
             poser_path = PREFIX + "posers/" + model.split("/")[1] + ".json"
             geometry = json.loads(old.read(geometry_path))
@@ -78,8 +92,13 @@ def repair(source: Path, target: Path) -> dict:
                 if cube["uv"] != uv or cube["size"] != size or cube.get("mirror", False):
                     raise ValueError(f"Unexpected archived skull cube in {model}")
                 cube["uv"] = integer_box_net(uv, size)
-            if make_box_parts(bones, poser) != 2:
-                raise ValueError(f"Expected exactly two skull parts in {model}")
+            for (bone_name, index), (uv, size) in horn_targets.items():
+                cube = by_name[bone_name]["cubes"][index]
+                if cube["uv"] != uv or cube["size"] != size or cube.get("mirror", False):
+                    raise ValueError("Unexpected archived white horn continuation")
+                cube["uv"] = integer_box_net([50, 41], [1, 2, 1])
+            if make_box_parts(bones, poser) != part_count:
+                raise ValueError(f"Unexpected number of white bone surface parts in {model}")
 
             # Prove non-skull bones, all original pose behavior, and original
             # geometry metadata are untouched, including existing horn meshes.
@@ -87,18 +106,18 @@ def repair(source: Path, target: Path) -> dict:
             expected_bones = copy.deepcopy(original_bones)
             for bone in expected_bones:
                 bone["cubes"] = [cube for index, cube in enumerate(bone.get("cubes", []))
-                                 if (bone["name"], index) not in targets]
+                                 if (bone["name"], index) not in all_targets]
                 if not bone["cubes"]:
                     bone.pop("cubes")
-            if bones[:-2] != expected_bones:
-                raise ValueError("A non-skull bone changed")
+            if bones[:-part_count] != expected_bones:
+                raise ValueError("An unrelated bone changed")
             restored_geometry = copy.deepcopy(geometry)
             restored_geometry["minecraft:geometry"][0]["bones"] = original_bones
             if restored_geometry != original_geometry:
                 raise ValueError("Non-bone geometry metadata changed")
 
-            additions = bones[-2:]
-            expected_names = {f"{name}_mesh_{index + 1}" for name, index in targets}
+            additions = bones[-part_count:]
+            expected_names = {f"{name}_mesh_{index + 1}" for name, index in all_targets}
             if {part["name"] for part in additions} != expected_names:
                 raise ValueError("Unexpected new part names")
             for pose_name, pose in poser["poses"].items():
@@ -106,11 +125,11 @@ def repair(source: Path, target: Path) -> dict:
                 restored = copy.deepcopy(pose)
                 scales = restored.pop("transformedParts")
                 prior_scales = previous.get("transformedParts", [])
-                if scales[:-2] != prior_scales:
+                if scales[:-part_count] != prior_scales:
                     raise ValueError("An existing posed part changed")
                 if "transformedParts" in previous:
-                    restored["transformedParts"] = scales[:-2]
-                if restored != previous or {item["part"] for item in scales[-2:]} != expected_names:
+                    restored["transformedParts"] = scales[:-part_count]
+                if restored != previous or {item["part"] for item in scales[-part_count:]} != expected_names:
                     raise ValueError("Original pose behavior changed")
             if {k: v for k, v in poser.items() if k != "poses"} != {
                     k: v for k, v in original_poser.items() if k != "poses"}:

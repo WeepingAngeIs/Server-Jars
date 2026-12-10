@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DIST = ROOT / "dist/skull-continuity"
 HARNESS = DIST / "harness"
 BASE_SHA = "e4009dc1fbdc049980a3f37a529cf6f274650fae3fa8b78db6b364b564db3559"
-CANDIDATE_SHA = "0aedbca403f27b2f52a21001222a0410ed325a9010cdeac2d6ab040f5435dfa0"
+CANDIDATE_SHA = "104dc67004a1d528b36a4a8e6b943e81e3c2929706ae6ff46a495fff8a27045a"
 sys.path.insert(0, str(ROOT / "combined-unyielding"))
 sys.path.insert(0, str(ROOT / ".github/black-menu"))
 import prepare_smoke
@@ -23,6 +23,40 @@ import pack_menu
 
 def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def reuse_baseline(baseline: Path, receipts: Path) -> dict:
+    """Reuse only the exact original baseline's four existing camera views."""
+    prior = DIST / "prior-evidence"
+    inputs = json.loads((prior / "inputs.json").read_text())
+    assert inputs["baseline_sha256"] == BASE_SHA
+    original = json.loads((prior / "baseline/captured.json").read_text())
+    assert original["phase"] == "baseline" and original["capture_count"] == 32
+    assert original["resource_reload_completed"] and original["minecraft"] == "1.21.1"
+    assert original["neoforge"] == "21.1.249" and original["cobblemon"].startswith("1.8.4")
+    expected = {f"{species}-{appearance}-{view}-{reload}.png"
+                for species in ("ponyta", "rapidash") for appearance in ("normal", "shiny")
+                for view in ("front", "oblique", "left", "right") for reload in ("initial", "reloaded")}
+    assert {entry["file"] for entry in original["captures"]} == expected
+    frame_hashes = {}
+    with zipfile.ZipFile(baseline) as archive:
+        for entry in original["captures"]:
+            for resource in entry["selected_resources"]:
+                namespace, path = resource["resource"].split(":", 1)
+                assert namespace == "cobblemon" and ".." not in Path(path).parts
+                assert hashlib.sha256(archive.read("assets/cobblemon/" + path)).hexdigest() == resource["sha256"]
+            name = entry["file"]
+            source = prior / "baseline" / name
+            data = source.read_bytes()
+            assert data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR"
+            assert int.from_bytes(data[16:20], "big") == 1280 and int.from_bytes(data[20:24], "big") == 720
+            frame_hashes[name] = hashlib.sha256(data).hexdigest()
+            shutil.copy2(source, receipts / "baseline" / name)
+    provenance = {"run_id": 48472515410, "artifact": "emo-skull-native-evidence",
+                  "baseline_sha256": BASE_SHA, "capture_count": 32, "image_sha256": frame_hashes}
+    original["reused_from"] = provenance
+    (receipts / "baseline/prior-captured.json").write_text(json.dumps(original, indent=2) + "\n")
+    return provenance
 
 
 def main() -> None:
@@ -75,6 +109,7 @@ def main() -> None:
     for phase in ("baseline", "candidate"):
         shutil.copytree(common_game, HARNESS / ("game-" + phase))
         (receipts / phase).mkdir()
+    reused = reuse_baseline(baseline, receipts)
     template = ROOT / "combined-unyielding/smoke-harness"
     shutil.copy2(template / "settings.gradle", HARNESS / "settings.gradle")
     shutil.copy2(Path(__file__).with_name("build.gradle"), HARNESS / "build.gradle")
@@ -91,6 +126,9 @@ def main() -> None:
         "minecraft": "1.21.1", "neoforge": "21.1.249", "java_major": 21,
         "dependencies": inputs, "runtime_jars": hashes,
         "changed_entries": sorted(changed),
+        "reused_baseline": reused,
+        "new_baseline_views": ["top", "rear-left-oblique", "rear-right-oblique"],
+        "candidate_views": ["front", "oblique", "left", "right", "top", "rear-left-oblique", "rear-right-oblique"],
         "capture_scope": "Actual world entity renderer; command-spawned synthetic Pokemon; fixed camera and age for matched frames",
         "acceptance": "Captures require visual skull-coverage review. Startup and nonblank pixels alone are not repair proof.",
     }, indent=2) + "\n")

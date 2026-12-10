@@ -19,7 +19,8 @@ verified public artifacts.
 ## Diagnosis
 
 The four skull cubes have fractional physical dimensions, but their painted box
-UV nets use whole texels. Exact Cobblemon 1.8.4 (`xsVHrAsY`, SHA-256
+UV nets use whole texels. Two Ponyta horn segments also use fractional dimensions
+with authored UV strips of zero width. Exact Cobblemon 1.8.4 (`xsVHrAsY`, SHA-256
 `89306baca7b4332fc4dcc448507b45ca0133254c70f77990a63c500ed9a7b863`)
 parses `Cube.uv` as integer offsets and passes `Cube.size` as floats to
 `CubeListBuilder.addBox`. Consequently the runtime box faces extend into
@@ -41,10 +42,18 @@ coplanar inner-head overlap do not explain this UV mismatch.
 ## Narrow repair
 
 `combined-unyielding/models/skull_continuity.py` verifies the complete baseline
-hash and targets only the four cubes above. It uses the existing `box_uv.py`
+hash and targets only the four skull cubes above and two white Ponyta horn continuation
+cubes (`head_angle[3]` and `[4]`). It uses the existing `box_uv.py`
 conversion to give those meshes integer UV dimensions, with independent child
 part scaling that preserves their inflated physical bounds, pivots and
 rotations. It appends those transforms to standing, walking and airborne poses.
+
+For the two narrow Ponyta horn segments, the original UV strips sample uniform
+opaque white. Their fractional runtime nets instead sample a gray stripe and
+transparent pixels at the rear. An existing integer atlas net at `[50, 41]` with
+texel dimensions `[1, 2, 1]` is exactly color-equivalent across every face in
+normal, shiny, emissive and alpha textures. Only those two mappings are corrected;
+Ponyta horn1 and every Rapidash horn mapping already match the source.
 
 The candidate changes four ZIP entries:
 
@@ -55,15 +64,15 @@ The candidate changes four ZIP entries:
 
 All other 1,813 entries remain byte-identical. This includes all Java classes,
 textures, animations, resolvers, abilities, stats, manifest/module metadata,
-winged-horse riding assets and the Teams/OPAC integration. Existing Rapidash
-horn child parts and transforms are unchanged. No texture pixels are repainted.
+winged-horse riding assets and the Teams/OPAC integration. All horn silhouettes, pivots and rotations are retained. Existing Rapidash
+horn child parts and transforms and Ponyta horn1 are unchanged. No texture pixels are repainted.
 
 ## Candidate
 
 - Filename for review: `Unyielding-1.2.3-skull-review.jar`.
 - Internal version remains 1.2.3.
-- Size: 17,681,714 bytes.
-- SHA-256: `0aedbca403f27b2f52a21001222a0410ed325a9010cdeac2d6ab040f5435dfa0`.
+- Size: 17,681,780 bytes.
+- SHA-256: `104dc67004a1d528b36a4a8e6b943e81e3c2929706ae6ff46a495fff8a27045a`.
 - Repeated assembly from the exact original produces identical candidate bytes.
 
 Reproduce in a disposable checkout:
@@ -81,8 +90,9 @@ checks archive integrity, entry order and the exact changed-entry allowlist.
 ## Independent static verification
 
 The separate checker does not import the repair implementation. All 24 UV
-face rectangles match the supplied source. It compared all eight inflated
-corners of each skull through the loader coordinate conversion, rotations,
+face rectangles match the supplied source. The twelve repaired horn-face mappings
+are color-equivalent across all seven source textures. It compared all eight inflated
+corners of each of the six repaired meshes through the loader coordinate conversion, rotations,
 child scaling and parent chain in all three poses. Maximum double-precision
 corner-coordinate difference was 2.345e-10 model units; the float32 calculation
 differed by at most 3.815e-6 model units (2.385e-7 block before species scaling).
@@ -98,7 +108,26 @@ only showed whole-model renders at one angle and cannot close this issue.
 
 The dedicated disposable client fixture must spawn both species with the
 ordinary `/pokespawn` command, resolve normal and shiny resources, and capture
-matched front, side and oblique close-ups with the original and candidate JARs.
+matched front, side, elevated oblique, overhead and both rear-quarter close-ups
+with the original and final candidate JARs.
 The candidate views must be repeated after an explicit resource reload. Actual
 client images require visual review before marking skull coverage verified.
 No merge, release, deployment or changes to user profiles are included.
+
+## First native capture and clarification
+
+[Run 48472515410](https://github.com/WeepingAngeIs/Server-Jars/actions/runs/48472515410)
+produced 64 native world frames for the initial four-skull-cube candidate. All
+selected resource hashes, camera/scale controls, standing poses, image dimensions
+and initial-to-reload comparisons passed independent readback. The workflow
+failed afterward because its image checker required over 100 colors; legitimate
+crisp pixel-art close-ups contained only 52–187 colors. That threshold is not a
+valid visual acceptance test.
+
+The later clarification specifically calls out the top of the skull and the back
+of the horn, including stray stripes. Source comparison established the two
+additional Ponyta horn UV errors described above. The final candidate therefore
+has a new hash. The first run's 32 original Teams baseline frames are reusable;
+its old candidate frames do not certify the final JAR. The final fixture adds
+only the three missing baseline views and captures all seven final-candidate
+views before and after reload. Private reference inputs remain private.
