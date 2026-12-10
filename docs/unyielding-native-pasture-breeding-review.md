@@ -41,6 +41,12 @@ The planned ordinary player flow is:
 Existing selection/unpasture behavior remains available. The new actions must
 recheck current ownership, tether/link identity, pasture permission and claim
 interaction permission on the server. No command is required for this flow.
+Background progress pauses while the owner is offline, the station is unloaded,
+the original pair is unavailable, or current permissions no longer allow it.
+It does not force-load chunks. With OPAC present, background checks honor the
+public block-interaction exceptions API. Access based solely on a full protection
+pass can conservatively pause background breeding, because that simulation API
+excludes full passes; actual player actions still use the normal protection event.
 Species-specific offspring exceptions not resolved by the supported native
 lineage rules are rejected with an explanation rather than guessed.
 

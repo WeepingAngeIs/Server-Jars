@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
 import json
 import zipfile
@@ -50,7 +51,9 @@ def main() -> None:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(args.output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as out:
             for info in base.infolist():
-                out.writestr(info, metadata if info.filename == METADATA else base.read(info.filename))
+                # writestr mutates ZipInfo offsets/CRC/size. Preserve the input
+                # archive's index for the subsequent byte-for-byte comparison.
+                out.writestr(copy.copy(info), metadata if info.filename == METADATA else base.read(info.filename))
             for name, data in sorted(additions.items()):
                 info = zipfile.ZipInfo(name, (2026, 12, 10, 0, 0, 0))
                 info.compress_type = zipfile.ZIP_DEFLATED
