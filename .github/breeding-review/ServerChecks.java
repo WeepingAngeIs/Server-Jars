@@ -5,6 +5,8 @@ import com.cobblemon.mod.common.api.events.CobblemonEvents;
 import com.cobblemon.mod.common.api.events.pokemon.HatchEggEvent;
 import com.cobblemon.mod.common.api.pokemon.PokemonProperties;
 import com.cobblemon.mod.common.api.pokemon.stats.Stats;
+import com.cobblemon.mod.common.api.storage.PokemonStore;
+import com.cobblemon.mod.common.api.storage.factory.FileBackedPokemonStoreFactory;
 import com.cobblemon.mod.common.api.storage.pc.PCPosition;
 import com.cobblemon.mod.common.block.PastureBlock;
 import com.cobblemon.mod.common.block.entity.PokemonPastureBlockEntity;
@@ -16,7 +18,12 @@ import dev.unyielding.breeding.BreedingConfig;
 import dev.unyielding.breeding.BreedingMod;
 import dev.unyielding.breeding.egg.EggService;
 import dev.unyielding.breeding.egg.EggSummary;
+import dev.unyielding.breeding.mixin.FileStoreFactoryAccess;
+import dev.unyielding.breeding.mixin.StoreCacheAccess;
+import dev.unyielding.breeding.mixin.StoreManagerAccess;
 import dev.unyielding.breeding.pasture.PastureBreeding;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
@@ -122,8 +129,17 @@ public final class ServerChecks {
             if (!initialized) {
                 if (player() == null || !Files.exists(ReviewCommon.CONTROL.resolve("client-ready.json"))) return;
                 initialized = true;
+                JsonObject backend = nativeStorage();
+                details.add("native_storage", backend);
+                for (String store : List.of("party", "pc")) {
+                    JsonObject selected = backend.getAsJsonObject(store);
+                    ReviewCommon.check(selected.get("matching_factories").getAsInt() == 1
+                            && selected.get("adapter").getAsString().equals("NBTStoreAdapter"), "ACTUAL_DEFAULT_NBT_BACKEND");
+                }
                 if (ReviewCommon.PHASE.equals("first")) first(); else restart();
             }
+            for (UUID id : eggs.values())
+                ReviewCommon.check(!EggService.get(server).summary(id).state().equals("HELD"), "EGG_ENTERED_HELD_STATE");
             if (cases.isEmpty()) {
                 JsonObject result = new JsonObject();
                 result.addProperty("status", "PASS"); result.addProperty("phase", ReviewCommon.PHASE);
@@ -149,6 +165,7 @@ public final class ServerChecks {
 
     private void first() {
         instant("synthetic_native_setup", this::setup);
+        instant("native_nbt_receipt_preflight", () -> details.add("native_nbt_probe", NbtChecks.run()));
         instant("legacy_uwu_generic_hatch_contract", this::legacyEvents);
         ui("nonoperator_command_denied", () -> chat("/givepokemonegg BreedingReview eevee"), ack -> {
             ReviewCommon.check(!player().hasPermissions(2) && eggItems() == 0, "NONOP_COMMAND_DENIED");
@@ -188,6 +205,8 @@ public final class ServerChecks {
             remember("pasture", status.getUUID("eggId"));
             verifyParentItemsAndRoll();
         });
+        instant("isolated_ledger_progress_replay", () -> details.add("ledger_progress_probe",
+                LedgerChecks.run(EggService.get(server), eggs.get("pasture"), ReviewCommon.CONTROL.resolve("synthetic-ledger-probe"))));
         instant("foreign_claim_revocation_setup", () -> {
             player().getInventory().clearContent(); player().inventoryMenu.broadcastFullState();
             var api = OpenPACServerAPI.get(server);
@@ -551,5 +570,104 @@ public final class ServerChecks {
         JsonObject request = capture(args("complete", "text", text), screenshot);
         request.add("contains", ReviewCommon.JSON.toJsonTree(contains)); request.add("excludes", ReviewCommon.JSON.toJsonTree(excludes)); return request;
     }
-    private void fail(Throwable failure) { done = true; ReviewCommon.failure("server", current, failure); }
+    private static JsonObject nativeStorage() {
+        var manager = Cobblemon.INSTANCE.getStorage();
+        List<PokemonStore<?>> stores = List.of(manager.getParty(player()), manager.getPC(player()));
+        JsonObject result = new JsonObject();
+        for (int index = 0; index < stores.size(); index++) {
+            var store = stores.get(index);
+            int matches = 0;
+            String adapter = "UNRESOLVED";
+            for (var factory : ((StoreManagerAccess) manager).unyielding$getFactories()) {
+                if (!(factory instanceof FileBackedPokemonStoreFactory<?> fileFactory)) continue;
+                FileStoreFactoryAccess access = (FileStoreFactoryAccess) fileFactory;
+                Object cache = access.unyielding$getStoreCaches().get(store.getClass());
+                if (!(cache instanceof StoreCacheAccess mapped) || mapped.unyielding$getCacheMap().get(store.getUuid()) != store) continue;
+                matches++;
+                adapter = switch (access.unyielding$getAdapter().getClass().getName()) {
+                    case "com.cobblemon.mod.common.api.storage.adapter.flatfile.NBTStoreAdapter" -> "NBTStoreAdapter";
+                    case "com.cobblemon.mod.common.api.storage.adapter.flatfile.JSONStoreAdapter" -> "JSONStoreAdapter";
+                    default -> "UNSUPPORTED";
+                };
+            }
+            JsonObject selected = new JsonObject();
+            selected.addProperty("matching_factories", matches);
+            selected.addProperty("factory", matches == 1 ? "FileBackedPokemonStoreFactory" : "UNRESOLVED_OR_AMBIGUOUS");
+            selected.addProperty("adapter", adapter);
+            result.add(index == 0 ? "party" : "pc", selected);
+        }
+        return result;
+    }
+
+    private JsonObject nativeDiagnostic() {
+        JsonObject result = new JsonObject();
+        try { if (server != null && player() != null) result.add("native_storage", nativeStorage()); }
+        catch (Throwable ignored) { result.addProperty("native_storage_readable", false); }
+        if (server == null) return result;
+        try {
+            EggService service = EggService.get(server);
+            result.addProperty("service_state", service.status().equals("ready") ? "READY" : "UNAVAILABLE");
+            Field field = EggService.class.getDeclaredField("ledger"); field.setAccessible(true);
+            Object ledger = field.get(service);
+            if (ledger == null) { result.addProperty("ledger_available", false); return result; }
+            Method get = ledger.getClass().getDeclaredMethod("egg", UUID.class); get.setAccessible(true);
+            JsonObject records = new JsonObject();
+            for (var entry : eggs.entrySet()) {
+                if (!List.of("pasture", "normal", "shiny").contains(entry.getKey())) continue;
+                JsonObject saved = new JsonObject();
+                CompoundTag record = (CompoundTag) get.invoke(ledger, entry.getValue());
+                saved.addProperty("record_present", record != null);
+                if (record != null) {
+                    saved.addProperty("state", allowed(record.getString("state"), List.of("READY", "CLAIMING", "ISSUED", "HATCHING", "HATCHED", "HELD")));
+                    saved.addProperty("phase", allowed(record.getString("phase"), List.of("PREPARED", "ATTEMPTED")));
+                    saved.addProperty("claim_phase", allowed(record.getString("claim_phase"), List.of("PREPARED", "ATTEMPTED")));
+                    saved.addProperty("reason_code", heldReason(record.getString("error")));
+                    saved.addProperty("saved_remaining_ticks", record.getLong("remaining"));
+                    saved.addProperty("issued", record.getBoolean("issued"));
+                    saved.addProperty("native_child_count", player() != null ? nativeCount(record.getUUID("pokemon")) : -1);
+                }
+                records.add(entry.getKey(), saved);
+            }
+            result.add("authoritative_egg_records", records);
+        } catch (Throwable ignored) { result.addProperty("egg_records_readable", false); }
+        return result;
+    }
+    private static String allowed(String value, List<String> accepted) {
+        return value.isEmpty() ? "NONE" : accepted.contains(value) ? value : "UNRECOGNIZED";
+    }
+    private static String heldReason(String reason) {
+        return switch (reason) {
+            case "" -> "NONE";
+            case "This Pokemon storage format has no breeding receipt support" -> "UNSUPPORTED_NATIVE_STORAGE_FORMAT";
+            case "This Pokemon storage backend has no breeding receipt support" -> "UNSUPPORTED_NATIVE_STORAGE_BACKEND";
+            case "Ambiguous Pokemon storage backend" -> "AMBIGUOUS_NATIVE_STORAGE_BACKEND";
+            case "Pokemon storage cannot acknowledge egg delivery" -> "NATIVE_STORAGE_RECEIPT_UNAVAILABLE";
+            case "Egg delivery stores changed; this egg is held" -> "NATIVE_DELIVERY_STORES_CHANGED";
+            case "A hatch handler changed this finalized egg's properties" -> "HATCH_EVENT_CHANGED_FINALIZED_PAYLOAD";
+            case "Egg identity already appears before its first hatch attempt", "Egg identity appeared during preparation",
+                    "Duplicate Pokemon identity in native stores", "Offspring appeared before insertion" -> "NATIVE_CHILD_IDENTITY_CONFLICT";
+            case "Saved offspring is absent from the live store; preserve files and reconnect for recovery" -> "SAVED_CHILD_NOT_IN_LIVE_STORE";
+            case "An offspring exists in a native recovery image; preserve files for reconciliation" -> "CHILD_IN_RECOVERY_IMAGE";
+            case "Native party/PC insertion returned false; preserve the attempt for reconciliation" -> "NATIVE_INSERTION_RETURNED_FALSE";
+            case "Offspring was routed to an unsupported destination" -> "UNSUPPORTED_NATIVE_INSERTION_DESTINATION";
+            case "Offspring receipt is not unique" -> "NATIVE_CHILD_RECEIPT_NOT_UNIQUE";
+            case "Offspring receipt digest differs" -> "NATIVE_CHILD_RECEIPT_DIGEST_MISMATCH";
+            case "The offspring differs from the saved egg tooltip", "The offspring receipt identity differs" -> "NATIVE_CHILD_PAYLOAD_MISMATCH";
+            case "Saved egg payload checksum differs", "Saved egg Pokemon identity differs", "Saved egg Pokemon cannot be decoded" -> "SAVED_PAYLOAD_INVALID";
+            default -> reason.startsWith("Native insertion did not return a receipt: ") ? "NATIVE_INSERTION_EXCEPTION"
+                    : reason.startsWith("The offspring changed saved ") ? "NATIVE_CHILD_FIELDS_CHANGED" : "UNCLASSIFIED_HELD_REASON";
+        };
+    }
+    private void fail(Throwable failure) {
+        done = true;
+        ReviewCommon.failure("server", current, failure);
+        try {
+            JsonObject result = ReviewCommon.read(ReviewCommon.OUT.resolve("server.json"));
+            result.add("native_diagnostic", nativeDiagnostic());
+            result.add("completed_checks", outcomes.deepCopy());
+            if (details.has("native_nbt_probe")) result.add("native_nbt_probe", details.get("native_nbt_probe"));
+            if (details.has("ledger_progress_probe")) result.add("ledger_progress_probe", details.get("ledger_progress_probe"));
+            ReviewCommon.write(ReviewCommon.OUT.resolve("server.json"), result);
+        } catch (Throwable ignored) { }
+    }
 }

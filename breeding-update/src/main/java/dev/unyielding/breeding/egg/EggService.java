@@ -330,12 +330,12 @@ public final class EggService {
                 CompoundTag current = ledger.egg(id);
                 if (!pendingFor(current, player)) return;
                 if (failure != null) { retry(current, failure); return; }
-                List<JsonObject> persisted = receipt.matches(uuidJson(current));
+                List<NativeStoreReceipt.SavedPokemon> persisted = receipt.matches(uuidJson(current));
                 List<Pokemon> live = liveMatches(handles, current.getUUID("pokemon"));
                 if (persisted.size() > 1 || live.size() > 1) { hold(current, "Duplicate Pokemon identity in native stores"); return; }
                 if (live.size() == 1) {
                     assertBirth(current, live.getFirst());
-                    if (persisted.size() == 1) assertBirth(current, Pokemon.Companion.loadFromJSON(player.registryAccess(), persisted.getFirst()));
+                    if (persisted.size() == 1) assertBirth(current, persisted.getFirst().load(player.registryAccess()));
                     finishInsertion(player, current, handles, live.getFirst());
                 } else if (!persisted.isEmpty()) {
                     hold(current, "Saved offspring is absent from the live store; preserve files and reconnect for recovery");
@@ -382,10 +382,10 @@ public final class EggService {
             CompoundTag current = ledger.egg(id);
             if (!pendingFor(current, player)) return;
             if (failure != null) { retry(current, failure); return; }
-            List<JsonObject> matches = receipt.matches(uuidJson(current));
+            List<NativeStoreReceipt.SavedPokemon> matches = receipt.matches(uuidJson(current));
             List<Pokemon> live = liveMatches(handles, current.getUUID("pokemon"));
             if (matches.size() != 1 || live.size() != 1) { hold(current, "Offspring receipt is not unique"); return; }
-            Pokemon saved = Pokemon.Companion.loadFromJSON(player.registryAccess(), matches.getFirst());
+            Pokemon saved = matches.getFirst().load(player.registryAccess());
             assertBirth(current, saved); assertBirth(current, live.getFirst());
             if (!saved.getPersistentData().getString(CHILD_DIGEST).equals(current.getString("digest"))) {
                 hold(current, "Offspring receipt digest differs"); return;
@@ -517,7 +517,7 @@ public final class EggService {
     }
     private void retry(CompoundTag egg, Throwable failure) {
         UUID id = egg.getUUID("id"); retryAt.put(id, server.getTickCount() + 100);
-        BreedingMod.LOGGER.warn("[breeding] Egg {} remains pending: {}", id, failure.toString());
+        BreedingMod.LOGGER.warn("[breeding] Egg {} remains pending: {}", id, failure.toString(), failure);
     }
     private void checkpointProgress() {
         for (Map.Entry<UUID, Long> entry : remaining.entrySet()) {

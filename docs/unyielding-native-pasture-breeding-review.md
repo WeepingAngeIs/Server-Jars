@@ -136,6 +136,17 @@ ambiguous states remain pending instead of rerolling or blindly inserting a
 second child. Process-restart recovery is the required fixture claim; this is
 not a physical storage power-loss guarantee.
 
+The receipt reader supports Cobblemon's default native NBT file adapter and its
+optional JSON file adapter without changing the world's configured format.
+Native NBT is retained as NBT through strict UUID and Pokemon decoding; it is
+not converted to JSON. Other storage adapters remain unsupported and pause
+delivery rather than claim a receipt that cannot be verified.
+
+The breeding journal keeps complete immutable birth payloads and state
+transitions. Incubation-only updates use small progress records with an exact
+prior-timer requirement; unchanged records do not append. Existing full-record
+history remains readable. No automatic history compaction is performed.
+
 ## Native verification gate
 
 Target: Minecraft 1.21.1, NeoForge 21.1.249, Java 21, Cobblemon 1.8.4.

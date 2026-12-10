@@ -1,6 +1,7 @@
 package dev.unyielding.breeding.egg;
 
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.nbt.TagParser;
 
 import java.io.IOException;
@@ -19,6 +20,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /** Breeding-only append log. Each acknowledged change has a complete forced frame. */
@@ -77,6 +79,19 @@ final class EggLedger implements AutoCloseable {
         // already durable; a ready egg waiting for space must not append each tick.
         CompoundTag durable = eggs.get(egg.getUUID("id"));
         if (durable != null && durable.equals(egg)) return;
+        if (durable != null && durable.getString("state").equals("ISSUED")
+                && egg.getLong("remaining") < durable.getLong("remaining")) {
+            CompoundTag unchanged = egg.copy();
+            unchanged.put("remaining", durable.get("remaining").copy());
+            if (unchanged.equals(durable)) {
+                CompoundTag frame = new CompoundTag(); frame.putString("kind", "progress");
+                frame.putUUID("id", egg.getUUID("id"));
+                frame.putLong("from", durable.getLong("remaining")); frame.putLong("to", egg.getLong("remaining"));
+                validateProgress(frame);
+                append(frame); apply(frame);
+                return;
+            }
+        }
         CompoundTag frame = new CompoundTag(); frame.putString("kind", "egg"); frame.put("data", egg.copy());
         append(frame); apply(frame);
     }
@@ -140,6 +155,19 @@ final class EggLedger implements AutoCloseable {
         if (poisoned || !channel.isOpen()) throw new IOException("Breeding history unavailable; breeding is paused");
     }
 
+    /** A delta can change only progress of an existing, exactly matching issued egg. */
+    private void validateProgress(CompoundTag frame) throws IOException {
+        if (!frame.getAllKeys().equals(Set.of("kind", "id", "from", "to")) || !frame.hasUUID("id")
+                || !frame.contains("from", Tag.TAG_LONG) || !frame.contains("to", Tag.TAG_LONG))
+            throw new IOException("Invalid egg progress record");
+        CompoundTag durable = eggs.get(frame.getUUID("id"));
+        if (durable == null || !durable.getString("state").equals("ISSUED"))
+            throw new IOException("Egg progress has no issued predecessor");
+        long previous = frame.getLong("from"), next = frame.getLong("to");
+        if (previous != durable.getLong("remaining") || next < 0 || next >= previous)
+            throw new IOException("Egg progress predecessor or range mismatch");
+    }
+
     private void append(CompoundTag frame) throws IOException {
         byte[] body = frame.toString().getBytes(StandardCharsets.UTF_8);
         if (body.length == 0 || body.length > MAX_FRAME) throw new IOException("Breeding record exceeds limit");
@@ -187,6 +215,11 @@ final class EggLedger implements AutoCloseable {
         if (frame.getString("kind").equals("egg")) {
             CompoundTag egg = frame.getCompound("data").copy();
             eggs.put(egg.getUUID("id"), egg); creationKeys.put(egg.getString("key"), egg.getUUID("id"));
+        } else if (frame.getString("kind").equals("progress")) {
+            validateProgress(frame);
+            UUID id = frame.getUUID("id");
+            CompoundTag egg = eggs.get(id).copy(); egg.putLong("remaining", frame.getLong("to"));
+            eggs.put(id, egg);
         } else if (frame.getString("kind").equals("station")) {
             if (!frame.hasUUID("station") || !frame.hasUUID("owner")) throw new IOException("Invalid station identity");
             stations.put(frame.getUUID("station") + "/" + frame.getUUID("owner"), frame.copy());

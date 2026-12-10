@@ -65,6 +65,10 @@ def main():
         assert client["native_dedicated_client"] and all(action["status"] == "PASS" for action in client["actions"])
         assert server["details"]["dedicated_server"] and server["details"]["actual_randomize_egg_ivs"]
         assert not server["details"]["breeding_addon"]
+        for store in ("party", "pc"):
+            backend = server["details"]["native_storage"][store]
+            assert backend["matching_factories"] == 1
+            assert backend["factory"] == "FileBackedPokemonStoreFactory" and backend["adapter"] == "NBTStoreAdapter"
         assert server["details"]["candidate_sha256"] == inputs["candidate_sha256"]
         assert lifecycle["client_exit"] == lifecycle["server_exit"] == 0
         assert lifecycle["native_world_save"] and lifecycle["world_lock_released"] and lifecycle["loopback_only"]
@@ -92,10 +96,11 @@ def main():
     first_checks = {case["case"] for case in phases["first"]["server"]["checks"]}
     restart_checks = {case["case"] for case in phases["restart"]["server"]["checks"]}
     required_first = {
+        "native_nbt_receipt_preflight",
         "legacy_uwu_generic_hatch_contract", "nonoperator_command_denied", "native_pasture_block_right_click",
         "invalid_zero_parent_rejected", "invalid_one_parent_rejected", "native_first_pc_parent_selection",
         "native_second_pc_parent_selection", "native_breed_button", "native_pause_button", "native_resume_button",
-        "full_inventory_collect_refused", "foreign_claim_pending_collect_denied", "restore_claim_access_control",
+        "full_inventory_collect_refused", "isolated_ledger_progress_replay", "foreign_claim_pending_collect_denied", "restore_claim_access_control",
         "native_collect_real_inventory_egg", "pasture_native_inventory_tooltip", "egg_incubation_pauses_in_chest",
         "pasture_resource_reload", "pasture_tooltip_after_reload", "pasture_egg_natural_hatch",
         "pasture_hatched_payload_matches_tooltip", "operator_alias_normal_default_egg", "command_normal_native_tooltip",
@@ -112,6 +117,18 @@ def main():
     assert len([name for name in first_checks if "completion" in name]) == 8
     first = phases["first"]["server"]["details"]
     restart = phases["restart"]["server"]["details"]
+    nbt_probe = first["native_nbt_probe"]
+    for key in ("native_writer_round_trip", "modified_utf_round_trip", "nested_duplicate_rejected",
+                "truncated_compressed_rejected", "trailing_raw_rejected", "input_arrays_unchanged"):
+        assert nbt_probe[key] is True, key
+    assert nbt_probe["native_tag_types"] == 12 and nbt_probe["negative_cases"] == 3
+    probe = first["ledger_progress_probe"]
+    for key in ("authentic_ready_record_copied_read_only", "legacy_full_frames_replayed", "legacy_and_progress_replay_exact",
+                "immutable_record_preserved", "identical_ready_issued_replayed_put_no_growth",
+                "ready_predecessor_rejected_without_rewrite", "wrong_prior_rejected_without_rewrite", "live_record_unchanged"):
+        assert probe[key] is True, key
+    assert 0 < probe["new_progress_frame_bytes"] < probe["full_progress_frame_bytes"]
+    assert probe["legacy_prefix_bytes"] + probe["new_progress_frame_bytes"] == probe["replayed_journal_bytes"]
     selected = first["saved_egg_payloads"]
     assert first["native_save_completed_before_hold"] and restart["receipt_gap_restart_reconciled"]
     assert [p["held_item"] for p in first["all_31_parents_with_native_held_items"]] == ["cobblemon:destiny_knot", "cobblemon:power_bracer"]
@@ -153,6 +170,8 @@ def main():
         "first_checks": len(first_checks), "restart_checks": len(restart_checks),
         "native_images": len(images), "image_sha256": images,
         "native_gameplay_structural_gate": True, "visual_review_required": True,
+        "native_storage_format": "nbt", "isolated_journal_progress_gate": True,
+        "native_nbt_structure_gate": True,
         "interruption_tested": "Successful native child save/readback held before journal acknowledgement, followed by normal owned process stop and restart",
         "power_loss_tested": False, "live_installation_tested": False,
         "scope": "Native dedicated/client pasture UI, inventory eggs, command input/completions, payload identity, OPAC refusal, resource reload and two restart boundaries",
