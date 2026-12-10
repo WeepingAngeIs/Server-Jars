@@ -9,6 +9,8 @@ import com.cobblemon.mod.common.pokemon.FormData;
 import com.cobblemon.mod.common.pokemon.Gender;
 import com.cobblemon.mod.common.pokemon.Pokemon;
 import com.cobblemon.mod.common.pokemon.Species;
+import dev.unyielding.breeding.pokemon.NativeFormProperties;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.util.HashSet;
@@ -103,18 +105,14 @@ public record PasturePair(Pokemon first, Pokemon second, Pokemon father, Pokemon
     public PokemonProperties properties() {
         PokemonProperties properties = new PokemonProperties();
         properties.setSpecies(species.getResourceIdentifier().toString());
-        properties.setForm(form.formOnlyShowdownId());
-        properties.setAspects(new HashSet<>(form.getAspects()));
         properties.setLevel(1);
         properties.setMinPerfectIVs(0);
+        NativeFormProperties.apply(properties, species, form);
         return properties;
     }
 
-    public void verifyChild(Pokemon child) {
-        if (!child.getSpecies().getResourceIdentifier().equals(species.getResourceIdentifier())
-                || !child.getForm().formOnlyShowdownId().equals(form.formOnlyShowdownId())
-                || !child.getAspects().containsAll(form.getAspects()))
-            throw invalid("The selected offspring form could not be preserved; no egg was created.");
+    public void verifyChild(PokemonProperties properties, Pokemon child, RegistryAccess registries) {
+        NativeFormProperties.verify(properties, child, species, form, registries);
     }
 
     public String label() {

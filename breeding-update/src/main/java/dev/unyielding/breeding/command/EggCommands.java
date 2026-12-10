@@ -19,6 +19,7 @@ import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import com.uwustudio.ivrebalance.IvTools;
 import dev.unyielding.breeding.BreedingMod;
 import dev.unyielding.breeding.egg.EggService;
+import dev.unyielding.breeding.pokemon.NativeFormProperties;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
@@ -27,7 +28,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -124,7 +124,10 @@ public final class EggCommands {
             if (iv > 31) throw error(entry.getKey() + " must be an integer from 0 to 31.");
             overrides.put(entry.getValue(), iv);
         }
-        return new Options(form, nature, gender, shiny, Map.copyOf(overrides));
+        Options options = new Options(form, nature, gender, shiny, Map.copyOf(overrides));
+        try { properties(species, options); }
+        catch (IllegalArgumentException failure) { throw error(failure.getMessage()); }
+        return options;
     }
 
     private static Map<String, String> parse(String raw) throws CommandSyntaxException {
@@ -162,21 +165,20 @@ public final class EggCommands {
         throw error("Unknown form '" + token + "' for " + species.getName() + ".");
     }
 
-    private static Pokemon create(ServerPlayer recipient, Species species, Options options) {
+    private static PokemonProperties properties(Species species, Options options) {
         PokemonProperties properties = new PokemonProperties();
         properties.setSpecies(species.getResourceIdentifier().toString());
         properties.setLevel(1);
-        if (options.form() != species.getStandardForm()) {
-            properties.setForm(options.form().formOnlyShowdownId());
-            properties.setAspects(new HashSet<>(options.form().getAspects()));
-        }
         if (options.nature() != null) properties.setNature(options.nature().getName().toString());
         if (options.gender() != null) properties.setGender(options.gender());
         if (options.shiny() != null) properties.setShiny(options.shiny());
+        NativeFormProperties.apply(properties, species, options.form());
+        return properties;
+    }
+
+    private static Pokemon create(ServerPlayer recipient, Species species, Options options) {
+        PokemonProperties properties = properties(species, options);
         Pokemon child = properties.create(recipient);
-        if (!child.getSpecies().getResourceIdentifier().equals(species.getResourceIdentifier())
-                || !child.getForm().getName().equals(options.form().getName()))
-            throw new IllegalStateException("Native species/form selection did not resolve exactly");
         IvTools.randomizeAll(child); // Exact Teams build: six independent nextInt(32) calls.
         for (var override : options.ivs().entrySet()) child.setIV(override.getKey(), override.getValue());
         if (options.nature() != null && !child.getNature().getName().equals(options.nature().getName()))
@@ -187,6 +189,7 @@ public final class EggCommands {
             throw new IllegalStateException("Native shiny selection changed");
         child.setOriginalTrainer(recipient.getUUID());
         child.refreshOriginalTrainer();
+        NativeFormProperties.verify(properties, child, species, options.form(), recipient.registryAccess());
         return child;
     }
 

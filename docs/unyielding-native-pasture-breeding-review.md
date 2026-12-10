@@ -115,6 +115,17 @@ invalid form/gender combinations, malformed booleans and IVs outside 0–31 are
 rejected before any child, item or ledger record is created. Suggestions use
 registered data and supported key/value lists.
 
+Named forms use the selected species' registered native feature providers. In
+Cobblemon 1.8.4, `PokemonProperties.setAspects` changes a cached rendering/matching
+field; it does not apply persistent species features during creation. The form
+helper instead resolves required aspects to native custom properties, such as
+the `alolan=true` flag, while preserving explicitly selected gender and shiny
+values. It checks the resulting form and underlying feature values through a
+strict native NBT round trip before saving an egg. Required aspects that have
+no supported persistent property mapping, or an ambiguous mapping, are refused
+with an explanation. The helper does not force cosmetic aspects or infer
+unrelated features, IVs, abilities, moves or parent inheritance.
+
 ## Saved inventory item and restart contract
 
 Both sources use the real, unstackable inventory item

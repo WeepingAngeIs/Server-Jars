@@ -146,6 +146,11 @@ def main():
         for action in phase["client"]["actions"]:
             if action["action"] == "chat":
                 assert action["chat_baseline_cleared"] is True
+                assert action["native_enter_accepted"] and action["native_chat_closed_after_enter"]
+                typed = action["native_command_input"]
+                assert typed["matches_expected"] and not typed["actual_text_redacted"]
+                assert typed["actual_text"] == typed["expected_synthetic_text"]
+                assert typed["actual_length"] == typed["expected_length"] <= typed["native_max_length"]
             if action["action"] == "open_block":
                 assert action["native_right_click"] and action["native_ray_target_confirmed"]
                 assert 1 <= len(action["native_ray_observations"]) <= 12

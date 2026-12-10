@@ -74,6 +74,7 @@ public final class ServerChecks {
     public static volatile Throwable receiptFailure;
     private final Deque<Case> cases = new ArrayDeque<>();
     private final JsonArray outcomes = new JsonArray();
+    private final JsonArray clientActions = new JsonArray();
     private final JsonObject details = new JsonObject();
     private final Map<String, UUID> eggs = new LinkedHashMap<>();
     private final Map<String, JsonObject> expected = new LinkedHashMap<>();
@@ -578,7 +579,8 @@ public final class ServerChecks {
             JsonObject value = ReviewCommon.read(ack);
             if (!token.equals(ReviewCommon.string(value, "token")) || !ReviewCommon.PROCESSED.contains(token)) return false;
             ReviewCommon.check(ReviewCommon.string(value, "status").equals("PASS"), "CLIENT_ACTION_RECEIPT");
-            lastAck = value; check.verify(value); return true;
+            lastAck = value.deepCopy(); clientActions.add(lastAck);
+            check.verify(value); return true;
         }, 2400));
     }
     private static JsonObject args(String action, String... pairs) {
@@ -697,6 +699,8 @@ public final class ServerChecks {
         ReviewCommon.failure("server", current, failure);
         try {
             JsonObject result = ReviewCommon.read(ReviewCommon.OUT.resolve("server.json"));
+            if (lastAck != null) result.add("last_client_action", lastAck.deepCopy());
+            result.add("acknowledged_client_actions", clientActions.deepCopy());
             result.add("native_diagnostic", nativeDiagnostic());
             result.add("completed_checks", outcomes.deepCopy());
             if (details.has("native_nbt_probe")) result.add("native_nbt_probe", details.get("native_nbt_probe"));

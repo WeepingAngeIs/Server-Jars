@@ -17,6 +17,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.KeyMapping;
@@ -24,6 +25,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -52,6 +54,20 @@ import org.lwjgl.glfw.GLFW;
 public final class ClientChecks {
     private static final JsonArray ACTIONS = new JsonArray();
     private static final JsonArray CAPTURES = new JsonArray();
+    private static final Set<String> SYNTHETIC_COMMANDS = Set.of(
+            "/givepokemonegg",
+            "/givepokemonegg BreedingReview eevee",
+            "/pokegiveegg BreedingReview eevee shiny=false",
+            "/givepokemonegg BreedingReview vulpix form=alola nature=timid gender=female shiny=true hp_iv=0 attack_iv=1 defence_iv=7 special_attack_iv=15 special_defence_iv=23 speed_iv=31",
+            "/givepokemonegg BreedingReview not_a_registered_pokemon",
+            "/givepokemonegg BreedingReview eevee form=not_a_form",
+            "/givepokemonegg BreedingReview eevee nature=not_a_nature",
+            "/givepokemonegg BreedingReview rotom gender=female",
+            "/givepokemonegg BreedingReview eevee shiny=perhaps",
+            "/givepokemonegg BreedingReview eevee hp_iv=32",
+            "/givepokemonegg BreedingReview eevee attack_iv=-1",
+            "/givepokemonegg BreedingReview eevee min_perfect_ivs=6",
+            "/givepokemonegg BreedingReview eevee defence_iv=3 defense_iv=4");
     private static JsonObject request, detail;
     private static String seen = "", capture, currentAction = "CONNECT";
     private static int ticks, begun, stage, pause, rayAttempts;
@@ -302,6 +318,8 @@ public final class ClientChecks {
             case "chat", "complete" -> {
                 if (currentAction.equals("complete") && stage >= 2) return true;
                 if (stage == 0) {
+                    if (currentAction.equals("chat"))
+                        ReviewCommon.check(SYNTHETIC_COMMANDS.contains(ReviewCommon.string(request, "text")), "KNOWN_SYNTHETIC_COMMAND_INPUT");
                     if (screen != null) screen.onClose();
                     mc.setScreen(new ChatScreen(""));
                     for (char ch : ReviewCommon.string(request, "text").toCharArray()) mc.screen.charTyped(ch, 0);
@@ -312,10 +330,13 @@ public final class ClientChecks {
                 if (currentAction.equals("chat")) {
                     if (stage == 1) {
                         ReviewCommon.check(screen instanceof ChatScreen, "NATIVE_CHAT_SCREEN");
+                        recordCommandInput((EditBox) field(screen, "input"));
                         mc.gui.getChat().clearMessages(false);
                         ReviewCommon.check(chat(mc).isEmpty(), "NATIVE_CHAT_BASELINE_EMPTY");
                         detail.addProperty("chat_baseline_cleared", true);
-                        screen.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
+                        detail.addProperty("native_enter_accepted", screen.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0));
+                        detail.addProperty("native_chat_closed_after_enter", mc.screen == null);
+                        ReviewCommon.check(mc.screen == null, "NATIVE_COMMAND_ENTER_CLOSED_CHAT");
                         stage = 2;
                         pause = 8;
                         return false;
@@ -462,6 +483,22 @@ public final class ClientChecks {
         }
         return result;
     }
+    private static void recordCommandInput(EditBox input) throws Exception {
+        String expected = ReviewCommon.string(request, "text"), actual = input.getValue();
+        ReviewCommon.check(SYNTHETIC_COMMANDS.contains(expected), "KNOWN_SYNTHETIC_COMMAND_INPUT");
+        boolean safeActual = expected.startsWith(actual) || SYNTHETIC_COMMANDS.contains(actual);
+        JsonObject receipt = new JsonObject();
+        receipt.addProperty("expected_synthetic_text", expected);
+        receipt.addProperty("actual_text", safeActual ? actual : "REDACTED_UNEXPECTED_INPUT");
+        receipt.addProperty("actual_text_redacted", !safeActual);
+        receipt.addProperty("expected_length", expected.length());
+        receipt.addProperty("actual_length", actual.length());
+        receipt.addProperty("native_max_length", (Integer) field(input, "maxLength"));
+        receipt.addProperty("cursor_position", input.getCursorPosition());
+        receipt.addProperty("matches_expected", actual.equals(expected));
+        detail.add("native_command_input", receipt);
+        ReviewCommon.check(actual.equals(expected), "NATIVE_TYPED_COMMAND_EXACT");
+    }
     @SubscribeEvent public static void beforeFrame(RenderFrameEvent.Pre event) {
         if (failed) return;
         Minecraft mc = Minecraft.getInstance();
@@ -529,12 +566,15 @@ public final class ClientChecks {
         failed = true;
         ReviewCommon.failure("client", currentAction, failure);
         try {
+            JsonObject receipt = ReviewCommon.read(ReviewCommon.OUT.resolve("client.json"));
+            receipt.add("actions", ACTIONS.deepCopy());
+            receipt.add("captures", CAPTURES.deepCopy());
+            if (detail != null) receipt.add("active_action", detail.deepCopy());
             if (detail != null && detail.has("native_ray_observations")) {
-                JsonObject receipt = ReviewCommon.read(ReviewCommon.OUT.resolve("client.json"));
                 receipt.add("native_ray_observations", detail.get("native_ray_observations"));
                 receipt.add("native_ray_target_confirmed", detail.get("native_ray_target_confirmed"));
-                ReviewCommon.write(ReviewCommon.OUT.resolve("client.json"), receipt);
             }
+            ReviewCommon.write(ReviewCommon.OUT.resolve("client.json"), receipt);
         } catch (Exception ignored) { }
         try (var image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) { image.writeToFile(ReviewCommon.OUT.resolve("failure.png")); }
         catch (Exception ignored) { }

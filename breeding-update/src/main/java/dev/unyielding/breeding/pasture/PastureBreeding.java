@@ -230,10 +230,10 @@ public final class PastureBreeding {
         properties.setIvs(null);
         properties.setMinPerfectIVs(0);
         Pokemon child = properties.create(player);
-        pair.verifyChild(child);
         IvTools.randomizeAll(child);
         if (child.getOriginalTrainerType() == OriginalTrainerType.NONE) child.setOriginalTrainer(player.getUUID());
         child.refreshOriginalTrainer();
+        pair.verifyChild(properties, child, player.registryAccess());
         return child;
     }
 

@@ -8,6 +8,7 @@ CLIENT_ACTIONS = frozenset({"CONNECT", "open_block", "select_pc", "button", "pas
                             "inventory", "hover_egg", "move_egg", "resource_reload", "chat", "complete", "close", "world", "finish"})
 PREFIXES = ("java.", "javax.", "dev.unyielding.", "com.cobblemon.", "net.minecraft.",
             "net.neoforged.", "org.spongepowered.", "org.gradle.")
+PRODUCTION_PREFIXES = ("dev.unyielding.breeding.command.", "dev.unyielding.breeding.egg.")
 IDENTIFIER = r"[A-Za-z_$][A-Za-z0-9_$]*"
 QUALIFIED = rf"{IDENTIFIER}(?:\.{IDENTIFIER})+"
 HEADER = re.compile(rf'^(?:(Caused by|Suppressed):\s*)?(?:Exception in thread\s+"[^"\r\n]*"\s+)?({QUALIFIED})(?=:|\s*$)')
@@ -56,7 +57,7 @@ def frame_identifier(line):
 
 
 def exception_chains(text):
-    """Keep the strongest fatal chain and at most one other fatal chain, never routine type mentions."""
+    """Keep bounded fatal/terminal chains plus the first actual breeding command/egg stack."""
     lines = text.splitlines()
     groups = []
     group = None
@@ -73,15 +74,21 @@ def exception_chains(text):
                 fatal = any(marker in context for marker in ("/FATAL", " FATAL ", "Exception in thread",
                             "Reported exception thrown", "Encountered an unexpected exception", "Unreported exception thrown",
                             "---- Minecraft Crash Report ----", "Description: "))
-                group = {"nodes": [], "index": index, "fatal": fatal}
+                group = {"nodes": [], "index": index, "fatal": fatal, "production": False}
             node = {"relation": "caused_by" if relation == "Caused by" else "suppressed" if relation == "Suppressed" else "exception",
                     "type": header[2], "frames": []}
             group["nodes"].append(node)
             continue
         if line.startswith("at ") and "(" in line:
             frame = frame_identifier(line)
-            if frame and node is not None and len(node["frames"]) < 6 and frame not in node["frames"]:
-                node["frames"].append(frame)
+            if frame and node is not None:
+                production = frame["class"].startswith(PRODUCTION_PREFIXES)
+                group["production"] |= production
+                if frame not in node["frames"]:
+                    if len(node["frames"]) < 6:
+                        node["frames"].append(frame)
+                    elif production and not any(item["class"].startswith(PRODUCTION_PREFIXES) for item in node["frames"]):
+                        node["frames"][-1] = frame
             continue
         if line.startswith("...") or not line:
             continue
@@ -97,19 +104,35 @@ def exception_chains(text):
             continue
         signal = group["fatal"] or any(node["type"].endswith(("ReportedException", "MixinTransformerError", "MixinApplyError")) for node in nodes)
         score = int(signal) * 100 + min(len(nodes), 8) * 5 + sum(bool(n["frames"]) for n in nodes)
-        ranked.append((score, group["index"], signal, nodes))
+        ranked.append((score, group["index"], signal, nodes, group["production"]))
     ranked.sort(key=lambda item: (item[0], item[1]), reverse=True)
     selected = []
+    selected_indices = set()
     seen = set()
-    for score, _, fatal, nodes in ranked:
+    def bounded(fatal, nodes, production):
+        kept = nodes if len(nodes) <= 6 else nodes[:2] + nodes[-4:]
+        relevant = next((node for node in nodes if any(frame["class"].startswith(PRODUCTION_PREFIXES)
+                                                      for frame in node["frames"])), None)
+        if relevant is not None and relevant not in kept:
+            kept[1] = relevant
+        return {"fatal_context": bool(fatal), "production_context": production,
+                "chain": kept, "chain_truncated": len(nodes) > 6}
+
+    for score, index, fatal, nodes, production in ranked:
         signature = tuple(node["type"] for node in nodes)
         if signature in seen or (selected and not fatal):
             continue
         seen.add(signature)
-        kept = nodes if len(nodes) <= 6 else nodes[:2] + nodes[-4:]
-        selected.append({"fatal_context": bool(fatal), "chain": kept, "chain_truncated": len(nodes) > 6})
+        selected_indices.add(index)
+        selected.append(bounded(fatal, nodes, production))
         if len(selected) == 2:
             break
+    # A caught production failure can precede a later fixture assertion with the same
+    # exception type. Preserve its first actual command/egg stack independently of rank.
+    first_production = next((item for item in sorted(ranked, key=lambda item: item[1]) if item[4]), None)
+    if first_production is not None and first_production[1] not in selected_indices:
+        _, _, fatal, nodes, production = first_production
+        selected.append(bounded(fatal, nodes, production))
     return selected
 
 
