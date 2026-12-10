@@ -8,7 +8,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from diagnostics import summarize
+from diagnostics import control_state, summarize
 from prepare import DIST, EVIDENCE, HARNESS, hosted
 
 
@@ -37,6 +37,7 @@ def owned_cleanup(process: subprocess.Popen | None) -> None:
 
 
 def session(phase: str, server_script: Path, client_script: Path) -> None:
+    began_at = time.time()
     out = EVIDENCE / phase
     out.mkdir()
     server = client = None
@@ -87,9 +88,20 @@ def session(phase: str, server_script: Path, client_script: Path) -> None:
                          "native_world_save": True, "world_lock_released": True}
             (out / "lifecycle.json").write_text(json.dumps(lifecycle, indent=2) + "\n")
     except Exception:
-        for log in logs:
+        print(json.dumps({"phase": phase,
+                          "server_exit_code": server.poll() if server is not None else None,
+                          "client_exit_code": client.poll() if client is not None else None,
+                          **control_state(out / "control")}, indent=2), flush=True)
+        for side, log in zip(("server", "client"), logs):
             if log.exists():
-                print(json.dumps(summarize(log.read_text(errors="replace")), indent=2), flush=True)
+                print(json.dumps({"source": "native_" + side + "_log", **summarize(log.read_text(errors="replace"))}, indent=2), flush=True)
+            # Minecraft may put the fatal cause only in its native crash report. Read it locally,
+            # apply the same identifier-only sanitizer, and never upload the raw file or its path.
+            reports = [path for path in (HARNESS / ("game-" + side) / "crash-reports").glob("*.txt")
+                       if path.is_file() and path.stat().st_mtime >= began_at]
+            if reports:
+                latest = max(reports, key=lambda path: path.stat().st_mtime)
+                print(json.dumps({"source": "native_" + side + "_crash_report", **summarize(latest.read_text(errors="replace"))}, indent=2), flush=True)
         raise
     finally:
         owned_cleanup(client)

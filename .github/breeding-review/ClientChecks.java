@@ -11,6 +11,7 @@ import com.mojang.brigadier.suggestion.Suggestions;
 import dev.unyielding.breeding.egg.EggService;
 import dev.unyielding.breeding.pasture.PastureBreeding;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -38,6 +39,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
+import net.neoforged.neoforge.client.event.RenderTooltipEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
@@ -49,8 +51,11 @@ public final class ClientChecks {
     private static JsonObject request, detail;
     private static String seen = "", capture, currentAction = "CONNECT";
     private static int ticks, begun, stage, pause;
+    private static int renderedFrames, reloadFinishedTick, reloadFinishedFrame, captureDeferrals;
+    private static int tooltipRenderedFrame = -1, tooltipComponents, tooltipX, tooltipY;
     private static boolean barrier, captureDone, failed;
     private static CompletableFuture<Void> reload;
+    private static Method nativeMouseMove;
     private static long connectedAt = System.nanoTime();
 
     @SubscribeEvent public static void tick(ClientTickEvent.Post event) {
@@ -58,6 +63,8 @@ public final class ClientChecks {
         Minecraft mc = Minecraft.getInstance();
         ticks++;
         try {
+            // Synthetic first-login recipe/advancement toasts must not cover the controls under review.
+            mc.getToasts().clear();
             if (mc.player == null || mc.level == null) {
                 ReviewCommon.check(System.nanoTime() - connectedAt < 240_000_000_000L, "CLIENT_CONNECT_TIMEOUT");
                 return;
@@ -89,6 +96,8 @@ public final class ClientChecks {
                 barrier = false;
                 captureDone = false;
                 reload = null;
+                reloadFinishedTick = reloadFinishedFrame = -1;
+                tooltipRenderedFrame = -1;
             }
             ReviewCommon.check(ticks - begun < 2400, "CLIENT_ACTION_TIMEOUT");
             if (pause-- > 0) return;
@@ -102,6 +111,7 @@ public final class ClientChecks {
             if (request.has("capture") && !captureDone) {
                 capture = ReviewCommon.string(request, "capture");
                 ReviewCommon.check(capture.matches("[a-z0-9-]{1,80}"), "CAPTURE_NAME");
+                captureDeferrals = 0;
                 return;
             }
             detail.addProperty("status", "PASS");
@@ -114,6 +124,7 @@ public final class ClientChecks {
                 result.addProperty("status", "PASS");
                 result.addProperty("phase", ReviewCommon.PHASE);
                 result.addProperty("native_dedicated_client", true);
+                result.addProperty("synthetic_toasts_cleared", true);
                 result.add("actions", ACTIONS);
                 result.add("captures", CAPTURES);
                 ReviewCommon.write(ReviewCommon.OUT.resolve("client.json"), result);
@@ -223,12 +234,15 @@ public final class ClientChecks {
                 if (egg == null) return false;
                 hover(mc, (AbstractContainerScreen<?>) screen, egg);
                 if (stage++ == 0) { pause = 10; return false; }
+                ReviewCommon.check(field(screen, "hoveredSlot") == egg, "NATIVE_HOVERED_EGG_SLOT");
+                ReviewCommon.check(((AbstractContainerScreen<?>) screen).getMenu().getCarried().isEmpty(), "TOOLTIP_CURSOR_EMPTY");
                 ItemStack stack = egg.getItem();
                 var display = EggService.display(stack).orElseThrow();
                 ReviewCommon.check(stack.hasFoil() == display.shiny(), "EGG_NATIVE_GLINT_MATCHES_PAYLOAD");
                 detail.add("display", ReviewCommon.JSON.toJsonTree(display));
                 detail.addProperty("native_glint", stack.hasFoil());
                 detail.addProperty("slot", egg.index);
+                if (!captureDone) detail.add("hover", hoverReceipt(mc, (AbstractContainerScreen<?>) screen, egg));
                 var lines = new JsonArray();
                 stack.getTooltipLines(Item.TooltipContext.of(mc.level), mc.player, TooltipFlag.NORMAL).forEach(c -> lines.add(c.getString()));
                 detail.add("tooltip", lines);
@@ -259,7 +273,15 @@ public final class ClientChecks {
                 if (reload == null) { reload = mc.reloadResourcePacks(); return false; }
                 if (!reload.isDone()) return false;
                 reload.join();
+                if (reloadFinishedTick < 0) {
+                    reloadFinishedTick = ticks;
+                    reloadFinishedFrame = renderedFrames;
+                    return false;
+                }
+                if (mc.getOverlay() != null || ticks - reloadFinishedTick < 20 || renderedFrames - reloadFinishedFrame < 10) return false;
                 detail.addProperty("resource_reload_completed", true);
+                detail.addProperty("settled_client_ticks", ticks - reloadFinishedTick);
+                detail.addProperty("settled_render_frames", renderedFrames - reloadFinishedFrame);
                 return true;
             }
             case "chat", "complete" -> {
@@ -323,7 +345,7 @@ public final class ClientChecks {
         return screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
                 .filter(b -> b.getMessage().getString().equals(label)).findFirst().orElse(null);
     }
-    private static void click(Screen screen, AbstractWidget widget) {
+    private static void click(Screen screen, AbstractWidget widget) throws Exception {
         double x = widget.getX() + widget.getWidth() * .5, y = widget.getY() + widget.getHeight() * .5;
         point(Minecraft.getInstance(), x, y);
         ReviewCommon.check(screen.mouseClicked(x, y, 0), "NATIVE_MOUSE_CLICK_ACCEPTED");
@@ -337,7 +359,21 @@ public final class ClientChecks {
         double x = (Integer) field(screen, "leftPos") + slot.x + 8;
         double y = (Integer) field(screen, "topPos") + slot.y + 8;
         point(mc, x, y);
-        screen.mouseMoved(x, y);
+    }
+    private static JsonObject hoverReceipt(Minecraft mc, AbstractContainerScreen<?> screen, Slot slot) throws Exception {
+        double x = (Integer) field(screen, "leftPos") + slot.x + 8;
+        double y = (Integer) field(screen, "topPos") + slot.y + 8;
+        var w = mc.getWindow();
+        double actualX = mc.mouseHandler.xpos() * w.getGuiScaledWidth() / w.getScreenWidth();
+        double actualY = mc.mouseHandler.ypos() * w.getGuiScaledHeight() / w.getScreenHeight();
+        ReviewCommon.check(Math.abs(actualX - x) < .01 && Math.abs(actualY - y) < .01, "NATIVE_POINTER_MATCHES_EGG");
+        JsonObject result = new JsonObject();
+        result.addProperty("slot", slot.index);
+        result.addProperty("gui_x", x); result.addProperty("gui_y", y);
+        result.addProperty("native_mouse_gui_x", actualX); result.addProperty("native_mouse_gui_y", actualY);
+        result.addProperty("native_window_x", mc.mouseHandler.xpos()); result.addProperty("native_window_y", mc.mouseHandler.ypos());
+        result.addProperty("hovered_slot_verified", field(screen, "hoveredSlot") == slot);
+        return result;
     }
     private static void clickSlot(AbstractContainerScreen<?> screen, Slot slot) throws Exception {
         double x = (Integer) field(screen, "leftPos") + slot.x + 8;
@@ -346,9 +382,18 @@ public final class ClientChecks {
         ReviewCommon.check(screen.mouseClicked(x, y, 0), "NATIVE_INVENTORY_CLICK");
         screen.mouseReleased(x, y, 0);
     }
-    private static void point(Minecraft mc, double x, double y) {
+    private static void point(Minecraft mc, double x, double y) throws Exception {
         var w = mc.getWindow();
-        GLFW.glfwSetCursorPos(w.getWindow(), x * w.getScreenWidth() / w.getGuiScaledWidth(), y * w.getScreenHeight() / w.getGuiScaledHeight());
+        double rawX = x * w.getScreenWidth() / w.getGuiScaledWidth();
+        double rawY = y * w.getScreenHeight() / w.getGuiScaledHeight();
+        GLFW.glfwSetCursorPos(w.getWindow(), rawX, rawY);
+        if (nativeMouseMove == null) {
+            nativeMouseMove = mc.mouseHandler.getClass().getDeclaredMethod("onMove", long.class, double.class, double.class);
+            nativeMouseMove.setAccessible(true);
+        }
+        // Xvfb does not reliably deliver the GLFW cursor callback before the next render.
+        // Invoke the real callback, which updates MouseHandler's authoritative pointer used by GameRenderer.
+        nativeMouseMove.invoke(mc.mouseHandler, w.getWindow(), rawX, rawY);
     }
     private static Object field(Object target, String name) throws Exception {
         for (Class<?> type = target.getClass(); type != null; type = type.getSuperclass()) {
@@ -366,19 +411,67 @@ public final class ClientChecks {
         }
         return result;
     }
+    @SubscribeEvent public static void beforeFrame(RenderFrameEvent.Pre event) {
+        if (failed) return;
+        Minecraft mc = Minecraft.getInstance();
+        try {
+            mc.getToasts().clear();
+            if (request != null && (currentAction.equals("inventory") || currentAction.equals("hover_egg"))
+                    && mc.screen instanceof AbstractContainerScreen<?> container) {
+                Slot egg = eggSlot(container, ReviewCommon.string(request, "egg"));
+                if (egg != null) hover(mc, container, egg);
+            }
+        } catch (Throwable failure) { fail(mc, failure); }
+    }
+    @SubscribeEvent public static void tooltipRendered(RenderTooltipEvent.Color event) {
+        if (failed || request == null || !(currentAction.equals("inventory") || currentAction.equals("hover_egg"))) return;
+        if (EggService.eggId(event.getItemStack()).map(id -> id.toString().equals(ReviewCommon.string(request, "egg"))).orElse(false)) {
+            tooltipRenderedFrame = renderedFrames + 1;
+            tooltipComponents = event.getComponents().size();
+            tooltipX = event.getX(); tooltipY = event.getY();
+        }
+    }
     @SubscribeEvent public static void frame(RenderFrameEvent.Post event) {
+        renderedFrames++;
         if (capture == null || failed) return;
         Minecraft mc = Minecraft.getInstance();
-        try (var image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
+        try {
+            boolean clear = ((java.util.Collection<?>) field(mc.getToasts(), "visible")).isEmpty()
+                    && ((java.util.Collection<?>) field(mc.getToasts(), "queued")).isEmpty();
+            if (!clear || mc.getOverlay() != null) {
+                ReviewCommon.check(++captureDeferrals < 40, "CAPTURE_OVERLAY_DID_NOT_SETTLE");
+                return;
+            }
+            boolean eggTooltip = currentAction.equals("inventory") || currentAction.equals("hover_egg");
+            if (eggTooltip) {
+                ReviewCommon.check(mc.screen instanceof AbstractContainerScreen<?>, "CAPTURE_INVENTORY_SCREEN");
+                var container = (AbstractContainerScreen<?>) mc.screen;
+                Slot egg = eggSlot(container, ReviewCommon.string(request, "egg"));
+                ReviewCommon.check(egg != null && field(container, "hoveredSlot") == egg, "CAPTURE_HOVERED_EGG_SLOT");
+                ReviewCommon.check(container.getMenu().getCarried().isEmpty(), "CAPTURE_TOOLTIP_CURSOR_EMPTY");
+                if (tooltipRenderedFrame != renderedFrames || tooltipComponents < 6) {
+                    ReviewCommon.check(++captureDeferrals < 40, "NATIVE_TOOLTIP_RENDER_EVENT_MISSING");
+                    return;
+                }
+                JsonObject hover = hoverReceipt(mc, container, egg);
+                hover.addProperty("native_tooltip_rendered_this_frame", true);
+                hover.addProperty("tooltip_components", tooltipComponents);
+                hover.addProperty("tooltip_x", tooltipX); hover.addProperty("tooltip_y", tooltipY);
+                detail.add("hover", hover);
+            }
+            try (var image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
             ReviewCommon.check(image.getWidth() == 1280 && image.getHeight() == 720, "SCREENSHOT_DIMENSIONS");
             image.writeToFile(ReviewCommon.OUT.resolve(capture + ".png"));
             var entry = new JsonObject();
             entry.addProperty("file", capture + ".png");
             entry.addProperty("action", currentAction);
             entry.addProperty("screen", mc.screen == null ? "world" : mc.screen.getClass().getName());
+            entry.addProperty("toasts_cleared", true);
+            if (eggTooltip) entry.add("hover", detail.getAsJsonObject("hover").deepCopy());
             CAPTURES.add(entry);
             capture = null;
             captureDone = true;
+            }
         } catch (Throwable failure) { fail(mc, failure); }
     }
     private static void fail(Minecraft mc, Throwable failure) {

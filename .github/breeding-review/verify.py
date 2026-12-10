@@ -74,6 +74,13 @@ def main():
         for entry in client["captures"]:
             path = root / entry["file"]
             assert path.name == entry["file"] and path.suffix == ".png"
+            assert entry["toasts_cleared"]
+            if entry["action"] in ("inventory", "hover_egg"):
+                hover = entry["hover"]
+                assert hover["hovered_slot_verified"] and hover["native_tooltip_rendered_this_frame"]
+                assert hover["tooltip_components"] >= 6
+                assert abs(hover["gui_x"] - hover["native_mouse_gui_x"]) < .01
+                assert abs(hover["gui_y"] - hover["native_mouse_gui_y"]) < .01
             with Image.open(path) as image:
                 image.load()
                 assert image.format == "PNG" and image.size == (1280, 720)
@@ -124,6 +131,7 @@ def main():
             assert stable(action["display"]) == known
             assert action["native_glint"] == known["shiny"]
             assert len(action["tooltip"]) >= 6
+            assert action["hover"]["hovered_slot_verified"] and action["hover"]["native_tooltip_rendered_this_frame"]
     contact_sheet("native-pasture-flow.png", [
         ("Native pasture: empty PC selection", EVIDENCE / "first/pasture-empty.png"),
         ("Native pasture: two parents selected", EVIDENCE / "first/pasture-pair-selected.png"),
