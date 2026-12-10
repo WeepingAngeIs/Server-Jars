@@ -355,7 +355,7 @@ public final class ServerChecks {
         }
         lastRemaining = saved.get("shiny_remaining_ticks").getAsLong();
         instant("restarted_same_native_world", () -> {
-            ReviewCommon.check(server.getWorldPath(LevelResource.ROOT).getFileName().toString().equals("breeding-review"), "SAME_NATIVE_WORLD");
+            ReviewCommon.check(server.getWorldPath(LevelResource.ROOT).toRealPath().getFileName().toString().equals("breeding-review"), "SAME_NATIVE_WORLD");
             ReviewCommon.check(pasture().getTetheredPokemon().size() == 2, "NATIVE_PARENTS_SURVIVED_RESTART");
             unchanged("shiny"); unchanged("normal");
             EggSummary shiny = EggService.get(server).summary(eggs.get("shiny"));
