@@ -8,6 +8,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.tooltip.BelowOrAboveWidgetTooltipPositioner;
+import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipPositioner;
+import net.minecraft.client.gui.screens.inventory.tooltip.MenuTooltipPositioner;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.neoforged.api.distmarker.Dist;
@@ -109,12 +112,41 @@ public final class PastureBreedingClient {
 
     private static void onRender(ScreenEvent.Render.Post event) {
         Controls controls = CONTROLS.get(event.getScreen());
-        if (controls == null || !controls.showStatus) return;
-        var font = Minecraft.getInstance().font;
-        String label = font.plainSubstrByWidth(controls.message, controls.textWidth);
-        int color = java.util.Set.of("error", "unavailable").contains(controls.state.getString("stage")) ? 0xFFB5A0
-                : controls.state.getBoolean("ready") ? 0xB2F2BD : 0xE2E8F0;
-        event.getGuiGraphics().drawString(font, label, controls.x, controls.textY, color, true);
+        if (controls == null) return;
+        Minecraft minecraft = Minecraft.getInstance();
+        var font = minecraft.font;
+        if (controls.showStatus) {
+            String label = font.plainSubstrByWidth(controls.message, controls.textWidth);
+            int color = java.util.Set.of("error", "unavailable").contains(controls.state.getString("stage")) ? 0xFFB5A0
+                    : controls.state.getBoolean("ready") ? 0xB2F2BD : 0xE2E8F0;
+            event.getGuiGraphics().drawString(font, label, controls.x, controls.textY, color, true);
+        }
+
+        // Native PC icons can occupy a higher depth than Screen's standard tooltip.
+        // Repaint only our existing help at the same native position above those icons.
+        // Keep the button's Tooltip for normal focus handling and narration.
+        Button help = null;
+        boolean keyboard = minecraft.getLastInputType().isKeyboard();
+        for (Button button : new Button[]{controls.breed, controls.collect, controls.pause}) {
+            if (!button.visible || button.getTooltip() == null) continue;
+            if (button.isFocused() && keyboard) { help = button; break; }
+            if (button.isHovered()) help = button;
+        }
+        if (help == null) return;
+        ClientTooltipPositioner positioner = !help.isHovered() && help.isFocused() && keyboard
+                ? new BelowOrAboveWidgetTooltipPositioner(help.getRectangle())
+                : new MenuTooltipPositioner(help.getRectangle());
+        var graphics = event.getGuiGraphics();
+        graphics.flush();
+        graphics.pose().pushPose();
+        try {
+            graphics.pose().translate(0, 0, 2000);
+            graphics.renderTooltip(font, help.getTooltip().toCharSequence(minecraft), positioner,
+                    event.getMouseX(), event.getMouseY());
+            graphics.flush();
+        } finally {
+            graphics.pose().popPose();
+        }
     }
 
     private static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
