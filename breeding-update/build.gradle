@@ -1,0 +1,21 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.148'
+}
+
+if (System.getenv('GITHUB_ACTIONS') != 'true' || System.getenv('RUNNER_ENVIRONMENT') != 'github-hosted') {
+    throw new GradleException('Review builds run only in the authorized disposable GitHub fixture.')
+}
+version = '1.2.3'
+group = 'dev.unyielding'
+base { archivesName = 'unyielding-breeding-overlay' }
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+neoForge { version = '21.1.249' }
+dependencies {
+    compileOnly files('libs/unyielding-base.jar', 'libs/cobblemon.jar', 'libs/kotlin-stdlib.jar')
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+tasks.withType(Jar).configureEach {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}

@@ -1,0 +1,39 @@
+# This fragment is appended by assemble.py to the exact cumulative Unyielding metadata.
+[[mods]]
+modId="unyieldingbreeding"
+version="1.2.3"
+displayName="Unyielding: Pasture Breeding"
+authors="Cobblemon Unyielding"
+displayTest="MATCH_VERSION"
+description='''Native Pasture breeding and saved inventory eggs inside Unyielding.'''
+
+[[dependencies.unyieldingbreeding]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.249,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.unyieldingbreeding]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.unyieldingbreeding]]
+modId="cobblemon"
+type="required"
+versionRange="[1.8.4,1.9)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.unyieldingbreeding]]
+modId="uwuivrebalance"
+type="required"
+versionRange="[1.0.0,)"
+ordering="AFTER"
+side="BOTH"
+
+[[mixins]]
+config="unyielding-breeding.mixins.json"
