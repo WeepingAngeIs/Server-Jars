@@ -1,5 +1,6 @@
 package dev.unyielding.breedingreview;
 
+import com.cobblemon.mod.common.block.PastureBlock;
 import com.cobblemon.mod.common.client.gui.pc.BoxStorageSlot;
 import com.cobblemon.mod.common.client.gui.pc.PCGUI;
 import com.cobblemon.mod.common.client.gui.pc.StorageSlot;
@@ -28,11 +29,14 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -50,7 +54,7 @@ public final class ClientChecks {
     private static final JsonArray CAPTURES = new JsonArray();
     private static JsonObject request, detail;
     private static String seen = "", capture, currentAction = "CONNECT";
-    private static int ticks, begun, stage, pause;
+    private static int ticks, begun, stage, pause, rayAttempts;
     private static int renderedFrames, reloadFinishedTick, reloadFinishedFrame, captureDeferrals;
     private static int tooltipRenderedFrame = -1, tooltipComponents, tooltipX, tooltipY;
     private static boolean barrier, captureDone, failed;
@@ -93,6 +97,7 @@ public final class ClientChecks {
                 begun = ticks;
                 stage = 0;
                 pause = 0;
+                rayAttempts = 0;
                 barrier = false;
                 captureDone = false;
                 reload = null;
@@ -147,13 +152,23 @@ public final class ClientChecks {
                 BlockPos target = new BlockPos(request.get("x").getAsInt(), request.get("y").getAsInt(), request.get("z").getAsInt());
                 if (stage == 0) {
                     if (screen != null) screen.onClose();
-                    look(mc, Vec3.atCenterOf(target));
+                    detail.add("native_ray_observations", new JsonArray());
+                    detail.addProperty("native_ray_target_confirmed", false);
+                    look(mc, nativeBlockAim(mc, target, rayAttempts));
                     stage = 1;
                     pause = 5;
                     return false;
                 }
                 if (stage == 1) {
-                    ReviewCommon.check(mc.hitResult instanceof BlockHitResult hit && hit.getBlockPos().equals(target), "NATIVE_BLOCK_RAY_TARGET");
+                    boolean correct = nativeBlockTarget(mc, target);
+                    recordNativeRay(mc, target, correct);
+                    if (!correct) {
+                        ReviewCommon.check(++rayAttempts < 12, "NATIVE_BLOCK_RAY_TARGET_OCCLUDED");
+                        look(mc, nativeBlockAim(mc, target, rayAttempts));
+                        pause = 5;
+                        return false;
+                    }
+                    detail.addProperty("native_ray_target_confirmed", true);
                     KeyMapping.click(InputConstants.Type.MOUSE.getOrCreate(GLFW.GLFW_MOUSE_BUTTON_RIGHT));
                     stage = 2;
                     pause = 6;
@@ -297,6 +312,9 @@ public final class ClientChecks {
                 if (currentAction.equals("chat")) {
                     if (stage == 1) {
                         ReviewCommon.check(screen instanceof ChatScreen, "NATIVE_CHAT_SCREEN");
+                        mc.gui.getChat().clearMessages(false);
+                        ReviewCommon.check(chat(mc).isEmpty(), "NATIVE_CHAT_BASELINE_EMPTY");
+                        detail.addProperty("chat_baseline_cleared", true);
                         screen.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
                         stage = 2;
                         pause = 8;
@@ -339,6 +357,39 @@ public final class ClientChecks {
         mc.player.setYRot((float) Math.toDegrees(Math.atan2(-delta.x, delta.z)));
         mc.player.setXRot((float) -Math.toDegrees(Math.atan2(delta.y, Math.sqrt(delta.x * delta.x + delta.z * delta.z))));
         mc.player.yRotO = mc.player.getYRot(); mc.player.xRotO = mc.player.getXRot();
+    }
+    private static Vec3 nativeBlockAim(Minecraft mc, BlockPos target, int attempt) {
+        // The upper native Pasture part opens the same station and avoids a roaming
+        // parent at the lower face. Retry actual aim points without moving either entity.
+        BlockPos aimBlock = mc.level.getBlockState(target).getBlock() instanceof PastureBlock ? target.above() : target;
+        Vec3 center = Vec3.atCenterOf(aimBlock);
+        return switch (attempt % 5) {
+            case 1 -> center.add(.2, 0, 0);
+            case 2 -> center.add(-.2, 0, 0);
+            case 3 -> center.add(0, .2, 0);
+            case 4 -> center.add(0, -.2, 0);
+            default -> center;
+        };
+    }
+    private static boolean nativeBlockTarget(Minecraft mc, BlockPos target) {
+        if (!(mc.hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) return false;
+        if (hit.getBlockPos().equals(target)) return true;
+        var state = mc.level.getBlockState(hit.getBlockPos());
+        return state.getBlock() instanceof PastureBlock pasture && pasture.getBasePosition(state, hit.getBlockPos()).equals(target);
+    }
+    private static void recordNativeRay(Minecraft mc, BlockPos target, boolean correct) {
+        JsonObject observed = new JsonObject();
+        observed.addProperty("attempt", rayAttempts + 1);
+        observed.addProperty("hit_type", mc.hitResult == null ? "NONE" : mc.hitResult.getType().name());
+        observed.addProperty("requested_block_confirmed", correct);
+        if (mc.hitResult instanceof BlockHitResult hit) {
+            observed.addProperty("relative_x", hit.getBlockPos().getX() - target.getX());
+            observed.addProperty("relative_y", hit.getBlockPos().getY() - target.getY());
+            observed.addProperty("relative_z", hit.getBlockPos().getZ() - target.getZ());
+        } else if (mc.hitResult instanceof EntityHitResult hit) {
+            observed.addProperty("entity_type", BuiltInRegistries.ENTITY_TYPE.getKey(hit.getEntity().getType()).toString());
+        }
+        detail.getAsJsonArray("native_ray_observations").add(observed);
     }
     private static Button button(Screen screen, String label) {
         if (screen == null) return null;
@@ -477,6 +528,14 @@ public final class ClientChecks {
     private static void fail(Minecraft mc, Throwable failure) {
         failed = true;
         ReviewCommon.failure("client", currentAction, failure);
+        try {
+            if (detail != null && detail.has("native_ray_observations")) {
+                JsonObject receipt = ReviewCommon.read(ReviewCommon.OUT.resolve("client.json"));
+                receipt.add("native_ray_observations", detail.get("native_ray_observations"));
+                receipt.add("native_ray_target_confirmed", detail.get("native_ray_target_confirmed"));
+                ReviewCommon.write(ReviewCommon.OUT.resolve("client.json"), receipt);
+            }
+        } catch (Exception ignored) { }
         try (var image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) { image.writeToFile(ReviewCommon.OUT.resolve("failure.png")); }
         catch (Exception ignored) { }
         mc.stop();

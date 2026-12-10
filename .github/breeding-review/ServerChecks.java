@@ -50,6 +50,8 @@ import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.storage.LevelResource;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.fml.ModList;
@@ -80,7 +82,7 @@ public final class ServerChecks {
     private String token;
     private int ticks, caseStarted, sequence;
     private long lastRemaining;
-    private boolean initialized, done, startedCase;
+    private boolean initialized, done, startedCase, requireNonoperator;
     private String current = "STARTUP";
 
     @FunctionalInterface private interface Work { void run() throws Exception; }
@@ -140,6 +142,8 @@ public final class ServerChecks {
             }
             for (UUID id : eggs.values())
                 ReviewCommon.check(!EggService.get(server).summary(id).state().equals("HELD"), "EGG_ENTERED_HELD_STATE");
+            if (requireNonoperator)
+                ReviewCommon.check(!player().hasPermissions(2) && !server.getPlayerList().isOp(player().getGameProfile()), "PASTURE_FLOW_STAYS_NONOPERATOR");
             if (cases.isEmpty()) {
                 JsonObject result = new JsonObject();
                 result.addProperty("status", "PASS"); result.addProperty("phase", ReviewCommon.PHASE);
@@ -242,12 +246,18 @@ public final class ServerChecks {
         ui("pasture_resource_reload", () -> args("resource_reload"), ack -> unchanged("pasture"));
         ui("pasture_tooltip_after_reload", () -> tooltip("pasture", "pasture-egg-reloaded"), ack -> tooltipMatches("pasture", ack));
         ui("close_inventory_for_incubation", () -> args("close"), ack -> {});
-        operatorCases();
         await("pasture_egg_natural_hatch", () -> EggService.get(server).summary(eggs.get("pasture")).state().equals("HATCHED"), 1800);
-        instant("pasture_hatched_payload_matches_tooltip", () -> verifyHatch("pasture", false));
+        instant("pasture_hatched_payload_matches_tooltip", () -> {
+            verifyHatch("pasture", false);
+            ReviewCommon.check(eggCount(eggs.get("pasture")) == 0, "PASTURE_HATCH_TOKEN_RETIRED");
+        });
         ui("native_pc_open_for_pasture_hatch", () -> open(PC, "PCGUI", null), ack -> {});
-        ui("native_pc_pasture_hatch_preview", () -> preview("pasture", "pasture-egg-hatched"), ack -> {});
+        ui("native_pc_pasture_hatch_preview", () -> preview("pasture", "pasture-egg-hatched"), ack -> {
+            ReviewCommon.check(requireNonoperator && !player().hasPermissions(2), "NONOPERATOR_PASTURE_HATCH_PREVIEW");
+            details.addProperty("pasture_to_hatch_and_preview_nonoperator", true);
+        });
         ui("close_pc_before_command_egg", () -> args("close"), ack -> {});
+        operatorCases();
         ui("operator_alias_normal_default_egg", () -> chat("/pokegiveegg BreedingReview eevee shiny=false"), ack -> {
             rememberNew("normal");
             ReviewCommon.check(!EggService.get(server).summary(eggs.get("normal")).shiny(), "NORMAL_COMMAND_EGG");
@@ -284,6 +294,9 @@ public final class ServerChecks {
 
     private void operatorCases() {
         instant("grant_operator_after_nonop_gameplay", () -> {
+            ReviewCommon.check(requireNonoperator && details.has("pasture_to_hatch_and_preview_nonoperator")
+                    && details.get("pasture_to_hatch_and_preview_nonoperator").getAsBoolean(), "NONOPERATOR_PASTURE_GATE_BEFORE_OPERATOR");
+            requireNonoperator = false;
             server.getPlayerList().op(player().getGameProfile());
             ReviewCommon.check(player().hasPermissions(2), "REAL_OPERATOR_PERMISSION");
         });
@@ -309,12 +322,26 @@ public final class ServerChecks {
         invalid.put("invalid_negative_iv", "eevee attack_iv=-1");
         invalid.put("unknown_property", "eevee min_perfect_ivs=6");
         invalid.put("duplicate_alias", "eevee defence_iv=3 defense_iv=4");
+        Map<String, String> feedback = Map.of(
+                "unknown_species", "Invalid Pokémon name",
+                "unknown_form", "Unknown form 'not_a_form'",
+                "unknown_nature", "Unknown nature: not_a_nature",
+                "impossible_gender", "That gender is not valid for ",
+                "invalid_shiny", "Shiny must be true or false.",
+                "invalid_iv_range", "hp_iv must be an integer from 0 to 31.",
+                "invalid_negative_iv", "attack_iv must be an integer from 0 to 31.",
+                "unknown_property", "Unsupported egg property: min_perfect_ivs.",
+                "duplicate_alias", "Duplicate egg property: defence_iv");
         for (var entry : invalid.entrySet()) ui("command_rejects_" + entry.getKey(),
                 () -> chat("/givepokemonegg BreedingReview " + entry.getValue()), ack -> {
-                    // The pasture token may naturally hatch while command checks run; no new identity is allowed.
+                    // These existing validation cases run only after the nonoperator pasture hatch.
                     for (ItemStack stack : player().getInventory().items) if (EggService.eggId(stack).isPresent())
                         ReviewCommon.check(EggService.eggId(stack).orElseThrow().equals(eggs.get("pasture")), "INVALID_COMMAND_CREATED_EGG");
-                    ReviewCommon.check(ack.getAsJsonArray("chat").size() > 0, "NATIVE_VALIDATION_FEEDBACK");
+                    ReviewCommon.check(ack.get("chat_baseline_cleared").getAsBoolean(), "NATIVE_COMMAND_FRESH_CHAT_BASELINE");
+                    boolean freshResponse = false;
+                    for (var message : ack.getAsJsonArray("chat"))
+                        if (message.getAsString().contains(feedback.get(entry.getKey()))) freshResponse = true;
+                    ReviewCommon.check(freshResponse, "NATIVE_FRESH_VALIDATION_FEEDBACK");
                 });
     }
 
@@ -373,12 +400,19 @@ public final class ServerChecks {
         world.setDayTime(6000);
         for (int x = -3; x <= 22; x++) for (int z = -3; z <= 20; z++) world.setBlock(new BlockPos(x, 80, z), Blocks.STONE.defaultBlockState(), 3);
         server.getPlayerList().deop(player().getGameProfile());
+        requireNonoperator = true;
         player().setGameMode(GameType.SURVIVAL); player().setInvulnerable(true);
         player().getFoodData().setFoodLevel(20); player().getInventory().clearContent();
         var pastureBlock = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("cobblemon:pasture"));
         ReviewCommon.check(pastureBlock instanceof PastureBlock, "NATIVE_PASTURE_REGISTERED");
-        world.setBlock(PASTURE, pastureBlock.defaultBlockState(), 3);
+        // Exact native getStateForPlacement derives this value from the target fluid;
+        // PastureBlock.defaultBlockState alone leaves WATERLOGGED at its generic default.
+        var pastureState = pastureBlock.defaultBlockState().setValue(BlockStateProperties.WATERLOGGED,
+                world.getFluidState(PASTURE).getType() == Fluids.WATER);
+        ReviewCommon.check(!pastureState.getValue(BlockStateProperties.WATERLOGGED), "SYNTHETIC_PASTURE_DRY_PLACEMENT");
+        world.setBlock(PASTURE, pastureState, 3);
         pastureBlock.setPlacedBy(world, PASTURE, world.getBlockState(PASTURE), player(), new ItemStack(pastureBlock.asItem()));
+        details.addProperty("synthetic_pasture_dry_placement", true);
         world.setBlock(CHEST, Blocks.CHEST.defaultBlockState(), 3);
         var pcBlock = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("cobblemon:pc"));
         ReviewCommon.check(pcBlock != Blocks.AIR, "NATIVE_PC_REGISTERED");

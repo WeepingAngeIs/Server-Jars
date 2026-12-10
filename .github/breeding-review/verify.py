@@ -117,6 +117,8 @@ def main():
     assert len([name for name in first_checks if "completion" in name]) == 8
     first = phases["first"]["server"]["details"]
     restart = phases["restart"]["server"]["details"]
+    assert first["pasture_to_hatch_and_preview_nonoperator"] is True
+    assert first["synthetic_pasture_dry_placement"] is True
     nbt_probe = first["native_nbt_probe"]
     for key in ("native_writer_round_trip", "modified_utf_round_trip", "nested_duplicate_rejected",
                 "truncated_compressed_rejected", "trailing_raw_rejected", "input_arrays_unchanged"):
@@ -142,6 +144,12 @@ def main():
     assert [selected["shiny"][key] for key in ("hp", "attack", "defence", "specialAttack", "specialDefence", "speed")] == [0, 1, 7, 15, 23, 31]
     for phase in phases.values():
         for action in phase["client"]["actions"]:
+            if action["action"] == "chat":
+                assert action["chat_baseline_cleared"] is True
+            if action["action"] == "open_block":
+                assert action["native_right_click"] and action["native_ray_target_confirmed"]
+                assert 1 <= len(action["native_ray_observations"]) <= 12
+                assert action["native_ray_observations"][-1]["requested_block_confirmed"]
             if "display" not in action:
                 continue
             known = next(value for value in selected.values() if value["eggId"] == action["display"]["eggId"])
