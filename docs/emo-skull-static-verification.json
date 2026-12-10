@@ -1,0 +1,103 @@
+{
+  "candidate_sha256": "0aedbca403f27b2f52a21001222a0410ed325a9010cdeac2d6ab040f5435dfa0",
+  "candidate_bytes": 17681714,
+  "checks": [
+    {
+      "species": "ponyta",
+      "source_part": "skulltop",
+      "candidate_part": "head_angle_mesh_2",
+      "uv_faces_equal": 6,
+      "source_mirrored_geometry_equal": true,
+      "poses": {
+        "standing": {
+          "float64": 4.978062406735262e-11,
+          "float32": 1.9073486328125e-06
+        },
+        "walking": {
+          "float64": 4.978062406735262e-11,
+          "float32": 1.9073486328125e-06
+        },
+        "airborne": {
+          "float64": 4.978062406735262e-11,
+          "float32": 1.9073486328125e-06
+        }
+      }
+    },
+    {
+      "species": "ponyta",
+      "source_part": "skullbottom",
+      "candidate_part": "snout_mesh_2",
+      "uv_faces_equal": 6,
+      "source_mirrored_geometry_equal": true,
+      "poses": {
+        "standing": {
+          "float64": 6.8833827526759706e-12,
+          "float32": 9.5367431640625e-07
+        },
+        "walking": {
+          "float64": 6.8833827526759706e-12,
+          "float32": 9.5367431640625e-07
+        },
+        "airborne": {
+          "float64": 6.8833827526759706e-12,
+          "float32": 9.5367431640625e-07
+        }
+      }
+    },
+    {
+      "species": "rapidash",
+      "source_part": "skulltop",
+      "candidate_part": "head_angle_mesh_2",
+      "uv_faces_equal": 6,
+      "source_mirrored_geometry_equal": true,
+      "poses": {
+        "standing": {
+          "float64": 2.3449331365554826e-10,
+          "float32": 3.814697265625e-06
+        },
+        "walking": {
+          "float64": 2.3449331365554826e-10,
+          "float32": 3.814697265625e-06
+        },
+        "airborne": {
+          "float64": 2.3449331365554826e-10,
+          "float32": 3.814697265625e-06
+        }
+      }
+    },
+    {
+      "species": "rapidash",
+      "source_part": "skullbottom",
+      "candidate_part": "snout_mesh_4",
+      "uv_faces_equal": 6,
+      "source_mirrored_geometry_equal": true,
+      "poses": {
+        "standing": {
+          "float64": 1.0035261510665805e-10,
+          "float32": 3.814697265625e-06
+        },
+        "walking": {
+          "float64": 1.0035261510665805e-10,
+          "float32": 3.814697265625e-06
+        },
+        "airborne": {
+          "float64": 1.0035261510665805e-10,
+          "float32": 3.814697265625e-06
+        }
+      }
+    }
+  ],
+  "changed_entries": [
+    "assets/cobblemon/bedrock/pokemon/models/0077_ponyta/ponyta_emo.geo.json",
+    "assets/cobblemon/bedrock/pokemon/models/0078_rapidash/rapidash_emo.geo.json",
+    "assets/cobblemon/bedrock/pokemon/posers/ponyta_emo.json",
+    "assets/cobblemon/bedrock/pokemon/posers/rapidash_emo.json"
+  ],
+  "unchanged_entries": 1813,
+  "max_world_corner_error_model_units": {
+    "float64": 2.3449331365554826e-10,
+    "float32": 3.814697265625e-06
+  },
+  "conclusion": "PASS static UV/scope/physical-bound verification; actual-client capture/reload remains separate.",
+  "animation_argument": "Every original bone, animation byte, and original poser instruction is unchanged; added children are absent from all animation tracks. Matching parent-local corners inherit the same arbitrary animated ancestor transform in every pose."
+}

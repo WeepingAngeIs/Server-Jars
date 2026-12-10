@@ -1,0 +1,30 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.148'
+}
+
+if (System.getenv('GITHUB_ACTIONS') != 'true' || System.getenv('RUNNER_ENVIRONMENT') != 'github-hosted') {
+    throw new GradleException('Skull captures run only on the authorized disposable GitHub fixture.')
+}
+def capturePhase = System.getenv('SKULL_PHASE')
+if (!(capturePhase in ['baseline', 'candidate'])) throw new GradleException('Unknown capture phase')
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+neoForge {
+    version = '21.1.249'
+    runs {
+        client {
+            client()
+            gameDirectory = file('game-' + capturePhase)
+            jvmArgument '-Xmx3072m'
+            programArguments.addAll('--username', 'SkullReview', '--width', '1280', '--height', '720')
+            systemProperty 'skull.phase', capturePhase
+            systemProperty 'skull.receipts', file('../receipts/' + capturePhase).absolutePath
+        }
+    }
+    mods { uq_bundle_smoke { sourceSet(sourceSets.main) } }
+}
+dependencies {
+    implementation fileTree(dir: 'libs', include: ['*.jar'])
+    compileOnly files('kotlin-stdlib.jar')
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
