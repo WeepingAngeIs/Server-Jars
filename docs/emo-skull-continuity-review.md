@@ -131,3 +131,41 @@ has a new hash. The first run's 32 original Teams baseline frames are reusable;
 its old candidate frames do not certify the final JAR. The final fixture adds
 only the three missing baseline views and captures all seven final-candidate
 views before and after reload. Private reference inputs remain private.
+
+## Final native result
+
+[Run 48474678939](https://github.com/WeepingAngeIs/Server-Jars/actions/runs/48474678939)
+completed successfully at commit `f5d27cc31ec6f4e828137329a0f10e2987b32284`.
+The downloaded candidate has exactly the SHA-256 and size recorded above.
+Candidate artifact: `16367327311`; native evidence artifact: `16366264379`.
+
+The evidence contains 112 full-resolution native client frames: 56 baseline and
+56 final-candidate images. Each phase covers two species, normal and shiny,
+seven angles, and initial/reloaded resources. Thirty-two original baseline
+frames retain their first-run hashes; 80 images were newly captured. Selected
+model, poser, normal/shiny texture and layer hashes match each exact phase JAR.
+The camera, scale and standing-pose controls match before and after repair.
+
+Visual review of all eight comparison sheets establishes:
+
+- Ponyta's unintended narrow skull-top gap, displaced muzzle patches and rear
+  horn separation are closed; the two repaired horn segments remain connected.
+- Rapidash's forehead and muzzle top surfaces are continuous, with the approved
+  shading and intentional cutouts retained.
+- Both species retain their deliberate eyes, nostrils and jaw openings.
+- Normal and shiny variants show the same coverage repair, retained after the
+  explicit resource reload.
+- Overhead and both rear-quarter views supplement the front, elevated oblique
+  and two side views. The rear-right view exposes Rapidash's horn, which its mane
+  partly occludes from the rear-left. Original close-up framing clips the horn
+  tip, while the supplemental rear framing contains the complete horn.
+
+This is actual Cobblemon world rendering through its native resolver and
+PokemonRenderer, not a Blockbench preview or startup-only claim. Verification
+uses the isolated exact-runtime fixture; it is not a full production-modpack
+regression test. The byte-identity audit establishes preservation of unrelated
+features. No production profile, world or user computer was changed.
+
+The skull-only candidate is frozen. Breeding is a separate follow-up branch and
+review artifact and is not included in this JAR. See
+[the native review receipt](emo-skull-native-review.json).

@@ -1,0 +1,47 @@
+{
+  "status": "native_visual_review_pass",
+  "run_url": "https://github.com/WeepingAngeIs/Server-Jars/actions/runs/48474678939",
+  "tested_commit": "f5d27cc31ec6f4e828137329a0f10e2987b32284",
+  "baseline_sha256": "e4009dc1fbdc049980a3f37a529cf6f274650fae3fa8b78db6b364b564db3559",
+  "candidate_sha256": "104dc67004a1d528b36a4a8e6b943e81e3c2929706ae6ff46a495fff8a27045a",
+  "candidate_bytes": 17681780,
+  "candidate_artifact_id": 16367327311,
+  "evidence_artifact_id": 16366264379,
+  "evidence_zip_sha256": "e2507a0174557605271fb39c5ae95f6a0e22d89892e39594a45489f4185411e9",
+  "images": 112,
+  "new_images": 80,
+  "reused_baseline_images": 32,
+  "views": [
+    "front",
+    "oblique",
+    "left",
+    "right",
+    "top",
+    "rear-left-oblique",
+    "rear-right-oblique"
+  ],
+  "normal_and_shiny": true,
+  "resource_reload": true,
+  "live_resource_hashes_match_exact_jars": true,
+  "private_reference_uploads": false,
+  "breeding_included": false,
+  "observations": {
+    "ponyta": "Skull top and muzzle continuity restored; narrow rear horn segments connected.",
+    "rapidash": "Forehead and muzzle top gaps removed; horn mapping remains source-correct.",
+    "both": "Intentional eye, nose and jaw openings retained in normal/shiny and after reload."
+  },
+  "limits": [
+    "Controlled native standing-pose close-ups, not full production-modpack regression.",
+    "Rapidash rear-left horn is partly hidden by the mane; rear-right exposes the full horn."
+  ],
+  "comparison_sheet_sha256": {
+    "comparison-extra-ponyta-normal.png": "2692e1bdd371ef238e70e029e70b59f570501cf2f7106301fb46077507bcc817",
+    "comparison-extra-ponyta-shiny.png": "0bae68a4061a48f8e9287f4f3aa220026a804201ce573771f35084899b2ab894",
+    "comparison-extra-rapidash-normal.png": "1d141c2bb3cbe3bf88e5efe9ae9e635bc694592cf862d0039865e47a1d52b57a",
+    "comparison-extra-rapidash-shiny.png": "caba106164563efdd8acc7977fbb56f5cd08f51cfb22bbb298bc2978b421efdb",
+    "comparison-ponyta-normal.png": "360e281922fd871dfb6d865d5d9981bdbc8152be86385f308886f4f718b5d655",
+    "comparison-ponyta-shiny.png": "d6ed348044c616e89f510477286931eb67c6c7d0b1345e55ce0354c537e999d7",
+    "comparison-rapidash-normal.png": "139e14b87fc55de1554fc57ef8a3b605619a8fdaf0ea954ae360b5833a7a896b",
+    "comparison-rapidash-shiny.png": "114bc6ef00dd21815ad4118474dc921fd0b42b3092dbaa1930c3c28d767e61c6"
+  }
+}
