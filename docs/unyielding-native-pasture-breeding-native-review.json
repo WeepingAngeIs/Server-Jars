@@ -1,0 +1,213 @@
+{
+  "schema": 1,
+  "status": "PASS_NATIVE_CLIENT_SERVER_AND_VISUAL_REVIEW",
+  "repository": "WeepingAngeIs/Server-Jars",
+  "branch": "codex/unyielding-native-pasture-breeding-review",
+  "tested_commit": "6f20e9345f2c9d1448d3e803994690b4205395cd",
+  "run_id": 48494283487,
+  "run_url": "https://github.com/WeepingAngeIs/Server-Jars/actions/runs/48494283487",
+  "candidate": {
+    "filename": "Unyielding-1.2.3-native-pasture-breeding-review.jar",
+    "bytes": 17810811,
+    "sha256": "e3145b7493c5b7ab4d4778cd51127059643ad9ab8dd7f68267d3e7d6d2f3bc6c",
+    "actions_artifact_id": 16375763319,
+    "internal_version": "1.2.3"
+  },
+  "evidence": {
+    "filename": "unyielding-native-pasture-breeding-accepted-evidence.zip",
+    "bytes": 2743597,
+    "sha256": "eb6f5458a2b6738e3e0ddf20cca64722836228a6a5094ea7abd37091d0f44c2f",
+    "actions_artifact_id": 16375743265,
+    "native_frames": 18,
+    "review_sheets": 2,
+    "raw_validation_sha256": "3bbde01c0886fc64dc990ca45e85c3656199e373d0fd44100e3c63493d32b3af",
+    "raw_artifact_unchanged": true
+  },
+  "baseline": {
+    "exact_teams_source": "faff14bee4559fb8e43c275810c0940e25af30d2",
+    "exact_teams_sha256": "e4009dc1fbdc049980a3f37a529cf6f274650fae3fa8b78db6b364b564db3559",
+    "frozen_skull_sha256": "104dc67004a1d528b36a4a8e6b943e81e3c2929706ae6ff46a495fff8a27045a",
+    "skull_only_artifact_contains_breeding": false
+  },
+  "runtime": {
+    "minecraft": "1.21.1",
+    "neoforge": "21.1.249",
+    "java_major": 21,
+    "cobblemon": "1.8.4",
+    "cobblemon_sha256": "89306baca7b4332fc4dcc448507b45ca0133254c70f77990a63c500ed9a7b863",
+    "opac": "0.33.0",
+    "breeding_addon": false,
+    "transport": "Separate native dedicated server and actual client on loopback",
+    "standard_free_disposable_github_fixture": true,
+    "input_manifest_sha256": "3e061bdf4f5dee761257577db2a8302ca9d21eee35a4393fdd2c84d303cabaa4"
+  },
+  "archive_scope": {
+    "changed_existing_entries": [
+      "META-INF/neoforge.mods.toml"
+    ],
+    "unchanged_existing_entries": 1816,
+    "new_breeding_entries": 51,
+    "removed_entries": 0,
+    "existing_java_classes_unchanged": true,
+    "existing_cobblemon_assets_unchanged": true,
+    "raid_classes_and_rules_unchanged": true,
+    "fixture_classes_in_candidate": false,
+    "cobbreeding_code_assets_or_dependency": false,
+    "independent_downloaded_archive_comparison": "PASS"
+  },
+  "iv_policy": {
+    "authoritative_existing_class": "com.uwustudio.ivrebalance.IvTools",
+    "method": "randomizeAll(Pokemon)",
+    "algorithm": "six independent ThreadLocalRandom.nextInt(32) calls",
+    "inclusive_bounds": [
+      0,
+      31
+    ],
+    "parent_inheritance": false,
+    "destiny_knot_or_power_inheritance": false,
+    "explicit_overrides": "permission-level-2 command only",
+    "ordinary_pasture_overrides": false,
+    "generic_legacy_hatch_contract": "native fixture PASS",
+    "raid_normal_iv_max_is_not_an_egg_bound": true
+  },
+  "native_proof": {
+    "first_checks": 67,
+    "restart_checks": 15,
+    "all_checks_pass": true,
+    "ordinary_player_remained_nonoperator_through_hatch_and_native_pc_preview": true,
+    "actual_pasture_block_and_pc_slots": true,
+    "actual_chat_enter_and_tab": true,
+    "command_completion_cases": 8,
+    "invalid_command_cases": 9,
+    "normal_and_shiny_inventory_tooltips_rendered_in_capture_frames": true,
+    "normal_glint": false,
+    "shiny_glint": true,
+    "saved_to_native_hatch_field_differences": 0,
+    "payload_rows": [
+      {
+        "source": "pasture",
+        "species": "cobblemon:eevee",
+        "form": "Normal",
+        "nature": "cobblemon:lonely",
+        "gender": "male",
+        "ability": "runaway",
+        "shiny": false,
+        "level": 1,
+        "ivs": [
+          29,
+          7,
+          15,
+          18,
+          24,
+          7
+        ],
+        "moves": [
+          "covet",
+          "tailwhip",
+          "helpinghand",
+          "growl"
+        ],
+        "saved_payload_matches_native_hatch": true
+      },
+      {
+        "source": "normal",
+        "species": "cobblemon:eevee",
+        "form": "Normal",
+        "nature": "cobblemon:relaxed",
+        "gender": "male",
+        "ability": "runaway",
+        "shiny": false,
+        "level": 1,
+        "ivs": [
+          15,
+          22,
+          12,
+          4,
+          10,
+          7
+        ],
+        "moves": [
+          "tackle",
+          "helpinghand",
+          "growl",
+          "tailwhip"
+        ],
+        "saved_payload_matches_native_hatch": true
+      },
+      {
+        "source": "shiny",
+        "species": "cobblemon:vulpix",
+        "form": "Alola",
+        "nature": "cobblemon:timid",
+        "gender": "female",
+        "ability": "snowcloak",
+        "shiny": true,
+        "level": 1,
+        "ivs": [
+          0,
+          1,
+          7,
+          15,
+          23,
+          31
+        ],
+        "moves": [
+          "powdersnow",
+          "tailwhip"
+        ],
+        "saved_payload_matches_native_hatch": true
+      }
+    ],
+    "inventory_chest_move_and_paused_incubation": "PASS",
+    "resource_reload": "PASS",
+    "claim_revocation_refusal_and_restore": "PASS",
+    "full_inventory_refusal": "PASS",
+    "retained_parents_after_restart": "PASS"
+  },
+  "persistence_proof": {
+    "native_backend": "nbt",
+    "strict_native_nbt_structure_gate": "PASS",
+    "isolated_legacy_and_progress_journal_replay": "PASS",
+    "interruption": "Successful native child save/readback held before journal acknowledgement, followed by normal owned process stop and restart",
+    "interrupted_saved_child_recovered_once": true,
+    "stale_token_retired": true,
+    "duplicate_shiny_tokens": 2,
+    "shiny_children_after_hatch": 1,
+    "duplicate_tokens_after_hatch": 0,
+    "full_party_routes_to_native_pc": true,
+    "power_loss_tested": false,
+    "live_installation_tested": false
+  },
+  "visual_review": {
+    "root_review": "PASS",
+    "independent_review": "PASS",
+    "pasture_help_overlap_fixed": true,
+    "normal_and_shiny_tooltips_readable": true,
+    "native_hatch_previews_match_saved_fields": true,
+    "screenshots_unmodified": true
+  },
+  "timing": {
+    "production_pair_ticks": 6000,
+    "production_hatch_cycle_ticks": 600,
+    "fixture_pair_ticks": 200,
+    "fixture_hatch_cycle_ticks": 40,
+    "production_defaults_unchanged": true
+  },
+  "limits": [
+    "Default NBT backend verified natively; optional JSON support not runtime certified.",
+    "Normal owned process stop/restart and explicit receipt acknowledgement boundary; not physical power loss or every crash point.",
+    "Synthetic isolated exact-runtime fixture; not a full production-modpack regression.",
+    "Different-player item transfer was not exercised in the native fixture.",
+    "Nidoran families, Volbeat/Illumise and Manaphy offspring exceptions are explicitly unsupported.",
+    "Transient mega/primal/gmax parents and ambiguous or unmapped persistent form features are refused.",
+    "Background OPAC checks can conservatively pause access based solely on a full protection pass.",
+    "Append-only journal retains immutable history with progress deltas; no automatic compaction."
+  ],
+  "constraints": {
+    "private_inputs_reposted": false,
+    "merged": false,
+    "released": false,
+    "paid_compute": false,
+    "main_test_live_or_user_pc_changes": false
+  }
+}
