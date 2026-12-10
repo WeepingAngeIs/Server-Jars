@@ -73,6 +73,10 @@ final class EggLedger implements AutoCloseable {
 
     synchronized void putEgg(CompoundTag egg) throws IOException {
         check(); validateEgg(egg);
+        // The map advances only after append + force succeeds. Identical state is
+        // already durable; a ready egg waiting for space must not append each tick.
+        CompoundTag durable = eggs.get(egg.getUUID("id"));
+        if (durable != null && durable.equals(egg)) return;
         CompoundTag frame = new CompoundTag(); frame.putString("kind", "egg"); frame.put("data", egg.copy());
         append(frame); apply(frame);
     }
