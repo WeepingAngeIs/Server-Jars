@@ -1,0 +1,23 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.unyielding.breeding.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "StoreManagerAccess",
+    "FileStoreFactoryAccess",
+    "StoreCacheAccess",
+    "PlayerStorageAccess",
+    "PlayerDataReadAccess",
+    "FinalizedEggIvMixin",
+    "PendingPokemonStoreMixin",
+    "PendingPartyStoreMixin",
+    "PendingPlayerPartyStoreMixin",
+    "PendingPCStoreMixin",
+    "PendingPCBoxMixin",
+    "PendingBottomlessStoreMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

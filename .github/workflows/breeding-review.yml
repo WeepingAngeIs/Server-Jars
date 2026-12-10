@@ -1,0 +1,88 @@
+name: Native pasture breeding review
+on:
+  push:
+    branches: [codex/unyielding-native-pasture-breeding-review]
+    paths:
+      - 'breeding-update/**'
+      - '.github/breeding-review/**'
+      - '.github/workflows/breeding-review.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: native-pasture-breeding-review
+  cancel-in-progress: false
+jobs:
+  gameplay:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+          cache-dependency-path: |
+            breeding-update/build.gradle
+            .github/breeding-review/build.gradle
+      - name: Recover the frozen skull candidate
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: Unyielding-1.2.3-skull-review
+          run-id: 48474678939
+          github-token: ${{ github.token }}
+          path: dist/breeding-review/base
+      - name: Verify exact baseline and public fixture dependencies
+        run: python3 .github/breeding-review/prepare.py bootstrap
+      - name: Compile the independent breeding module and assemble review candidate
+        run: |
+          set -euo pipefail
+          bash unyielding-quests/gradlew -p breeding-update --no-daemon --console=plain --max-workers=2 jar > dist/breeding-review/module-build.log 2>&1 || { python3 .github/breeding-review/diagnostics.py dist/breeding-review/module-build.log; exit 1; }
+          python3 breeding-update/assemble.py dist/breeding-review/base/Unyielding-1.2.3.jar breeding-update/build/libs/unyielding-breeding-overlay-1.2.3.jar dist/breeding-review/candidate/Unyielding-1.2.3.jar --receipt dist/breeding-review/evidence/assembly.json
+          python3 .github/breeding-review/prepare.py runtime dist/breeding-review/candidate/Unyielding-1.2.3.jar
+      - name: Compile actual dedicated server and client fixture
+        run: |
+          set -euo pipefail
+          (
+            cd dist/breeding-review/harness
+            bash ../../../unyielding-quests/gradlew --no-daemon --console=plain --max-workers=2 createServerLaunchScript createClientLaunchScript > ../harness-build.log 2>&1
+          ) || { python3 .github/breeding-review/diagnostics.py dist/breeding-review/harness-build.log; exit 1; }
+      - name: Exercise native pasture UI, inventory eggs and world restart
+        run: python3 .github/breeding-review/run.py
+      - name: Validate gameplay receipts and synthetic screenshot evidence
+        run: |
+          python3 -m pip install --quiet --target "$RUNNER_TEMP/breeding-pixels" Pillow==11.3.0
+          PYTHONPATH="$RUNNER_TEMP/breeding-pixels" python3 .github/breeding-review/verify.py
+      - name: Save the separate candidate after the gameplay gate
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Unyielding-1.2.3-native-pasture-breeding-review
+          path: dist/breeding-review/candidate/Unyielding-1.2.3.jar
+          if-no-files-found: error
+          retention-days: 14
+      - name: Save only synthetic screenshots and allowlisted receipts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-pasture-breeding-evidence
+          path: |
+            dist/breeding-review/evidence/inputs.json
+            dist/breeding-review/evidence/assembly.json
+            dist/breeding-review/evidence/validation.json
+            dist/breeding-review/evidence/native-pasture-flow.png
+            dist/breeding-review/evidence/native-command-eggs.png
+            dist/breeding-review/evidence/first/server.json
+            dist/breeding-review/evidence/first/client.json
+            dist/breeding-review/evidence/first/lifecycle.json
+            dist/breeding-review/evidence/first/*.png
+            dist/breeding-review/evidence/restart/server.json
+            dist/breeding-review/evidence/restart/client.json
+            dist/breeding-review/evidence/restart/lifecycle.json
+            dist/breeding-review/evidence/restart/*.png
+          if-no-files-found: warn
+          retention-days: 14

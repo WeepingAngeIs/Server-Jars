@@ -1,0 +1,35 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.148'
+}
+
+if (System.getenv('GITHUB_ACTIONS') != 'true' || System.getenv('RUNNER_ENVIRONMENT') != 'github-hosted') {
+    throw new GradleException('Breeding gameplay checks run only on the authorized disposable GitHub fixture.')
+}
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+neoForge {
+    version = '21.1.249'
+    runs {
+        server {
+            server()
+            gameDirectory = file('game-server')
+            jvmArgument '-Xmx2048m'
+            programArguments.add('nogui')
+            systemProperty 'breeding.review.root', file('../evidence').absolutePath
+        }
+        client {
+            client()
+            gameDirectory = file('game-client')
+            jvmArgument '-Xmx3072m'
+            programArguments.addAll('--quickPlayMultiplayer', '127.0.0.1:25565',
+                    '--username', 'BreedingReview', '--width', '1280', '--height', '720')
+            systemProperty 'breeding.review.root', file('../evidence').absolutePath
+        }
+    }
+    mods { unyielding_breeding_review { sourceSet(sourceSets.main) } }
+}
+dependencies {
+    implementation fileTree(dir: 'libs', include: ['*.jar'])
+    compileOnly files('kotlin-stdlib.jar')
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
