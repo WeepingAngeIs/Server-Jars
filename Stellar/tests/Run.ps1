@@ -15,3 +15,4 @@ if ($results.Count -ne 6 -or ($results | Where-Object MigrationProven) -or
     throw 'Unexpected scan interpretation.'
 }
 Write-Output 'PASS six synthetic scan outcomes remain unverified'
+& (Join-Path $PSScriptRoot 'ReadinessChecks.ps1')

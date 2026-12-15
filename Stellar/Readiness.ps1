@@ -25,6 +25,24 @@ $language = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Nls\Languag
 $secure = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot\State' -ErrorAction SilentlyContinue
 $disk = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='$($os.SystemDrive)'"
 $devices = @(Get-CimInstance Win32_PnPEntity -Filter 'Present = TRUE')
+$failedInstalls = @($devices | Where-Object { $_.ConfigManagerErrorCode -eq 28 })
+$noMatch = 0
+$unknown = 0
+foreach ($device in $failedInstalls) {
+    # The problem code alone does not identify the cause. Keep the device ID local.
+    try {
+        if ([string]::IsNullOrWhiteSpace($device.PNPDeviceID)) { $unknown++; continue }
+        $detail = Get-PnpDeviceProperty -InstanceId $device.PNPDeviceID -KeyName DEVPKEY_Device_ProblemStatus -ErrorAction Stop
+        $value = $detail.Data
+        if (($value -isnot [uint32] -and $value -isnot [int32]) -or $value -eq 0) {
+            $unknown++
+        } elseif ($value.ToString('X8') -eq 'C0000490') {
+            $noMatch++
+        }
+    } catch {
+        $unknown++
+    }
+}
 [pscustomobject]@{
     Edition = $version.EditionID
     Build = "$($version.CurrentBuild).$($version.UBR)"
@@ -34,5 +52,9 @@ $devices = @(Get-CimInstance Win32_PnPEntity -Filter 'Present = TRUE')
     SecureBootFlag = $secure.UEFISecureBootEnabled
     Tpm2Listed = [bool]($devices | Where-Object Name -Match 'Trusted Platform Module 2\.0')
     DevicesReportingProblems = @($devices | Where-Object { $_.ConfigManagerErrorCode -gt 0 }).Count
+    Code28Total = $failedInstalls.Count
+    Code28NoCompatibleDriver = $noMatch
+    Code28OtherStatus = $failedInstalls.Count - $noMatch - $unknown
+    Code28StatusUnavailable = $unknown
     MigrationProven = $false
 }
