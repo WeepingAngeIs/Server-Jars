@@ -1,0 +1,28 @@
+name: Stellar
+on:
+  push:
+    branches: [Stellar]
+    paths:
+      - 'Stellar/**'
+      - '.github/workflows/stellar.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    if: github.ref == 'refs/heads/Stellar' && github.event.repository.private == false
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+          sparse-checkout: Stellar
+          sparse-checkout-cone-mode: false
+      - name: Load the entry point
+        shell: powershell
+        run: ./Stellar/Stellar.ps1 -Action Status
+      - name: Exercise synthetic files and isolated shortcut folders
+        shell: powershell
+        run: ./Stellar/tests/Run.ps1

@@ -1,0 +1,15 @@
+{
+  "Desktop": true,
+  "Profiles": [
+    { "Name": "Everyday", "Color": "#9AE5D0", "Apps": [
+      { "Label": "Documents", "Target": "@Documents" },
+      { "Label": "Pictures", "Target": "@Pictures" },
+      { "Label": "Startup settings", "Target": "@Startup" }
+    ] },
+    { "Name": "Create", "Color": "#C5B6FF", "Apps": [
+      { "Label": "Desktop", "Target": "@Desktop" },
+      { "Label": "Music", "Target": "@Music" }
+    ] }
+  ],
+  "Compress": []
+}
