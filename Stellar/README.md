@@ -41,6 +41,8 @@ The local rollback.json records shortcut hashes, file identities and prior size 
 
 ## Compatibility
 
+Use the [no-USB keep-apps preflight](Preflight.md) for a private evidence checklist, stop reasons and recovery plan. The offline evaluator accepts a review record and has no install action.
+
 [Readiness.ps1](Readiness.ps1) reports a small local baseline. Its English TPM name match is only a hint. It never starts Setup. Do not post the output publicly. With `-ScanCode` it only decodes a supplied eight-digit hexadecimal compatibility result. Neither mode certifies an upgrade.
 
 For a future upgrade without a USB drive, check [Windows Update eligibility](https://support.microsoft.com/en-us/windows/ways-to-install-windows-11-e0edbbfb-cfc5-4011-868b-2ce77ac7c70e) and manufacturer support first. Resolve device errors, verify recovery and backups, and respect safeguard holds. If appropriate, [mount official media](https://www.microsoft.com/en-us/software-download/windows11) from inside the running OS. Match architecture, language and edition. A separate [Setup compatibility scan](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/windows-setup-command-line-options?view=windows-11#compat) can write setup logs. Review any warnings locally. Stop if **Keep personal files and apps** is unavailable or a required app would be removed. Test peripherals, graphics, communication, sign-in and recovery on a restorable copy before committing to migration.

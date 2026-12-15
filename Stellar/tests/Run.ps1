@@ -16,3 +16,4 @@ if ($results.Count -ne 6 -or ($results | Where-Object MigrationProven) -or
 }
 Write-Output 'PASS six synthetic scan outcomes remain unverified'
 & (Join-Path $PSScriptRoot 'ReadinessChecks.ps1')
+& (Join-Path $PSScriptRoot 'PreflightChecks.ps1')
