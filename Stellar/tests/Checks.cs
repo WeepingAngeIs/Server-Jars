@@ -57,6 +57,14 @@ namespace Stellar {
             Action undo=()=>s.Run("Rollback",null);
             write();
             long before=Storage.Bytes(plain);
+            Reject(()=>s.Run("Apply","Everyday",config),"preview cannot apply");
+            s.Run("Plan","Everyday",config);
+            Check(!File.Exists(journal),"custom preview");
+            Session.CheckTile(new Tile { Label="Example", Target=@"shell:AppsFolder\Example_123!App" });
+            Session.CheckTile(new Tile { Label="Example", Target="steam://rungameid/123" });
+            Check(true,"manual app identifiers");
+            Reject(()=>Session.CheckTile(new Tile { Label="Example", Target=@"shell:AppsFolder\Example_123!App /extra" }),
+                "app identifier arguments");
             plan();
             Check(!File.Exists(journal) && !File.Exists(shortcut) && !File.Exists(login) &&
                 Storage.Bytes(plain)==before,"dry run");

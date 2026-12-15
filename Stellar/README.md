@@ -1,0 +1,50 @@
+# Stellar
+
+A per-user launcher and reversible settings prototype for an existing official Windows installation. Explorer remains the shell. There is no installer, system image, service, scheduled task, driver package or download step.
+
+## Preview
+
+Use Windows PowerShell 5.1 in an STA session in this folder, as an ordinary user. Keep the reviewed source together in a stable local directory. The launcher compiles the included C# sources in memory using the installed .NET Framework. Respect the computer's execution policy. Start a new session after updating source.
+
+~~~powershell
+.\Stellar.ps1
+.\Stellar.ps1 -Action Open -Profile Create
+~~~
+
+The default action is Plan. Open displays a window. Selecting a tab only changes the view. Clicking a tile opens its target. Escape closes the window.
+
+To preview a private JSON file elsewhere, pass its full path via `-PreviewSettings` with Plan or Open. Preview files cannot be applied by that parameter. Start from [example.json](example.json). Keep local settings and reports outside the checkout.
+
+## Choose a profile
+
+- Set Desktop to true to request one desktop shortcut to the selected launcher profile. The example requests this only when explicitly applied.
+- Name up to eight profiles with a six-digit hex Color and up to 24 Apps each. Give each item a Label and a Target. Use distinct labels and targets within a profile.
+- Place tiles accept @Documents, @Desktop, @Music, @Pictures and @Startup. The last opens Windows startup settings for manual review. Changes you make inside Windows settings are outside the rollback record.
+- Local applications accept absolute paths to trusted .exe files or existing .lnk shortcuts. JSON backslashes must be doubled. Manual tiles also support numeric steam://rungameid/ identifiers and shell:AppsFolder identifiers for packaged apps. Validate destinations and shortcut arguments before opening. All profiles are validated together.
+- Add `"SignIn": true` only to individual trusted executables you want to start at logon. No arguments are passed. Check existing startup entries to avoid duplicates. A profile can omit optional apps without uninstalling them.
+- Compress is a list of explicit paths relative to the user profile, for example `"Documents\\Archive\\Sample.txt"`. Only ordinary local NTFS data files under Documents or Downloads with extensions txt, log, csv, json or xml and sizes from 64 KiB to 512 MiB qualify. No directory recursion. Choose closed, inactive files with backups. Avoid synced directories and application-managed data. Savings depend on contents. Keep enough free space for decompression.
+
+## Apply and undo
+
+For a deliberate deployment, keep the reviewed configuration at `$env:LOCALAPPDATA\Stellar\settings.json`. Without that file, the example is used. Review Plan after any changes and before Apply.
+
+~~~powershell
+.\Stellar.ps1 -Action Plan -Profile Everyday
+.\Stellar.ps1 -Action Apply -Profile Everyday
+.\Stellar.ps1 -Action Status
+.\Stellar.ps1 -Action Rollback
+~~~
+
+One applied profile at a time. Switching tabs never alters sign-in. Roll back before applying another profile. Apply creates only the requested current-user shortcuts and toggles native NTFS compression for the selected data. It refuses occupied destinations. Existing startup entries remain under Windows control. No security settings, services, runtime packages, updates, boot settings or registry entries are modified by the prototype.
+
+The local rollback.json records shortcut hashes, file identities and prior size measurements before each change. Keep the record until rollback completes. Failed apply attempts trigger recovery. After an interruption, check Status and use Rollback. Changed shortcuts and replaced files are left for review. Move a changed shortcut aside or restore the original file to its original location, then retry. Rollback restores compression state, not previous file contents. It cannot stop a program already running. The settings file and local state directory are retained. No-gain compression is reverted immediately. Reported size differences use GetCompressedFileSizeW on data files and exclude metadata, cluster rounding for plain files and shortcut overhead.
+
+## Compatibility
+
+[Readiness.ps1](Readiness.ps1) reports a small local baseline. Its English TPM name match is only a hint. It never starts Setup. Do not post the output publicly. With `-ScanCode` it only decodes a supplied eight-digit hexadecimal compatibility result. Neither mode certifies an upgrade.
+
+For a future upgrade without a USB drive, check [Windows Update eligibility](https://support.microsoft.com/en-us/windows/ways-to-install-windows-11-e0edbbfb-cfc5-4011-868b-2ce77ac7c70e) and manufacturer support first. Resolve device errors, verify recovery and backups, and respect safeguard holds. If appropriate, [mount official media](https://www.microsoft.com/en-us/software-download/windows11) from inside the running OS. Match architecture, language and edition. A separate [Setup compatibility scan](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/windows-setup-command-line-options?view=windows-11#compat) can write setup logs. Review any warnings locally. Stop if **Keep personal files and apps** is unavailable or a required app would be removed. Test peripherals, graphics, communication, sign-in and recovery on a restorable copy before committing to migration.
+
+## Checks
+
+The branch workflow uses a standard hosted Windows runner, read-only repository access and synthetic fixtures. It builds the form without displaying it and exercises shortcut creation, file compression and rollback in isolated folders. It does not launch test apps, sign in, restart, install an OS or validate physical hardware.

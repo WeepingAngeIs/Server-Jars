@@ -87,8 +87,9 @@ namespace Stellar {
                 "Choose an existing local application or a manual shortcut. Sign-in requires an executable.");
         }
 
-        internal Settings Read() {
-            string file = File.Exists(config) ? config : Path.Combine(Path.GetDirectoryName(script),"example.json");
+        internal Settings Read(string preview = null) {
+            string file = preview ?? (File.Exists(config) ? config : Path.Combine(Path.GetDirectoryName(script),"example.json"));
+            Local(file);
             var settings = json.Deserialize<Settings>(File.ReadAllText(file));
             Require(settings != null && settings.Profiles != null && settings.Profiles.Length > 0 &&
                 settings.Profiles.Length <= 8 && settings.Compress != null, "Check profiles and compression list.");
@@ -269,10 +270,16 @@ namespace Stellar {
         }
 
         public string[] Run(string action, string profile) {
+            return Run(action,profile,null);
+        }
+
+        public string[] Run(string action, string profile, string preview) {
             var report = new List<string>();
+            if (String.IsNullOrEmpty(preview)) preview=null;
+            Require(preview == null || String.Equals(action,"Open",StringComparison.OrdinalIgnoreCase) ||
+                String.Equals(action,"Plan",StringComparison.OrdinalIgnoreCase), "Preview files only support Open and Plan.");
             Local(state);
             Local(journal);
-            Local(config);
             if (String.Equals(action,"Status",StringComparison.OrdinalIgnoreCase)) {
                 report.Add(File.Exists(journal) ? File.ReadAllText(journal) : "No pending rollback.");
                 return report.ToArray();
@@ -280,7 +287,7 @@ namespace Stellar {
             bool undo = String.Equals(action,"Rollback",StringComparison.OrdinalIgnoreCase);
             if (undo && !File.Exists(journal)) return new [] { "Nothing to undo." };
             if (!undo) {
-                Settings settings = Read();
+                Settings settings = Read(preview);
                 Profile p = String.IsNullOrEmpty(profile) ? settings.Profiles.First() :
                     settings.Profiles.Single(x=>String.Equals(x.Name,profile,StringComparison.OrdinalIgnoreCase));
                 if (String.Equals(action,"Open",StringComparison.OrdinalIgnoreCase)) {

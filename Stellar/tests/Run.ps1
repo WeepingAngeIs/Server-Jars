@@ -6,3 +6,12 @@ $fixture = Join-Path ([IO.Path]::GetTempPath()) ('Stellar-' + [guid]::NewGuid().
 $sources = 'Storage.cs','Session.cs','Desktop.cs','tests\Checks.cs' | ForEach-Object { Join-Path $project $_ }
 Add-Type -Path $sources -ReferencedAssemblies System.Windows.Forms,System.Drawing,System.Web.Extensions,Microsoft.CSharp,System.Core,System
 [Stellar.Checks]::Run($fixture,$entry)
+$reader = Join-Path $project 'Readiness.ps1'
+$results = foreach ($code in '0xc1900210','C1900208','C1900204','C1900200','C190020E','FFFFFFFF') {
+    & $reader -ScanCode $code
+}
+if ($results.Count -ne 6 -or ($results | Where-Object MigrationProven) -or
+    @($results.Finding | Select-Object -Unique).Count -ne 6 -or $results[0].Code -ne 'C1900210') {
+    throw 'Unexpected scan interpretation.'
+}
+Write-Output 'PASS six synthetic scan outcomes remain unverified'
