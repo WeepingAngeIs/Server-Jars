@@ -145,7 +145,7 @@ Assert-StellarPicture 'Explorer' 16
 Test-StellarPaint
 Invoke-StellarButton 'Folder Apps'
 $selectPicture=$window.GetType().GetMethod('SetPicture',$flags)
-if (!$selectPicture.Invoke($window,[object[]]@('Explorer|Apps',$landscape))) { throw 'Tab assignment failed.' }
+if (!$selectPicture.Invoke($window,[object[]]@('Explorer|Apps',$landscape.PSObject.BaseObject))) { throw 'Tab assignment failed.' }
 Invoke-StellarPictureItem 'Explorer' 'Fit'
 Assert-StellarPicture 'Explorer' 32
 Invoke-StellarButton 'Folder Home'
@@ -154,7 +154,7 @@ Invoke-StellarButton 'Task Manager'
 Assert-StellarPicture 'Task Manager' 16
 Invoke-StellarPictureItem 'Task Manager' 'Portrait on left'
 Invoke-StellarPictureItem 'Task Manager' 'Image strength   70%'
-if ($selectPicture.Invoke($window,[object[]]@('Task Manager',$example))) { throw 'Invalid picture accepted.' }
+if ($selectPicture.Invoke($window,[object[]]@('Task Manager',$example.PSObject.BaseObject))) { throw 'Invalid picture accepted.' }
 Assert-StellarPicture 'Task Manager' 16
 Invoke-StellarButton 'Start'
 Assert-StellarPicture 'Start' 16
