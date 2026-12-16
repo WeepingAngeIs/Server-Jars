@@ -4,7 +4,7 @@ if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Use the isolated hosted job.' }
 $project = Split-Path $PSScriptRoot
 $stage = Join-Path $env:RUNNER_TEMP ('Stellar desktop ' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $stage | Out-Null
-foreach ($item in 'Desktop.cmd','Desktop.ps1','Workspace.Types.ps1','Workspace.cs','Landscape.cs','Layout.cs','Pictures.cs','Frames.cs','Desktop.example.json') {
+foreach ($item in 'Desktop.cmd','Desktop.ps1','Workspace.Types.ps1','Workspace.cs','Landscape.cs','Layout.cs','Pictures.cs','Frames.cs','Interaction.cs','Desktop.example.json') {
     Copy-Item -LiteralPath (Join-Path $project $item) -Destination $stage
 }
 $layout = Join-Path $stage 'Desktop.layout.json'
@@ -13,7 +13,8 @@ $hash = (Get-FileHash -LiteralPath $example).Hash
 . (Join-Path $stage 'Workspace.Types.ps1')
 Write-Output ("Desktop graphics tier " + ([System.Windows.Media.RenderCapability]::Tier -shr 16))
 function Find-StellarElement($node,$tag) {
-    if ($node -is [System.Windows.Controls.Button] -and $node.Tag -ceq $tag -and $node.IsVisible) { return $node }
+    if (($node -is [System.Windows.Controls.Button] -or $node -is [Windows.Controls.Primitives.Thumb]) -and
+        $node.Tag -ceq $tag -and $node.IsVisible) { return $node }
     $count = [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($node)
     for ($i=0;$i -lt $count;$i++) {
         $found = Find-StellarElement ([System.Windows.Media.VisualTreeHelper]::GetChild($node,$i)) $tag
@@ -216,7 +217,7 @@ function Assert-StellarFrame([string] $name,[bool] $black,[bool] $flowers) {
     if (!$frame.IsVisible -or (($frame.Background.Color -eq [Windows.Media.Colors]::Black) -ne $black)) {
         throw "Unexpected frame color or visibility on $name"
     }
-    if (($frame.Child.Children.Count -eq 2) -ne $flowers) { throw "Unexpected trim on $name" }
+    if (($frame.Child.Children.Count -ge 2 -and $frame.Child.Children[1].GetType().Name -eq 'FloralTrim') -ne $flowers) { throw "Unexpected trim on $name" }
     if (!$flowers) { return }
     $trim=$frame.Child.Children[1]
     $bounds=[Windows.Media.VisualTreeHelper]::GetDescendantBounds($trim)
@@ -314,6 +315,136 @@ $window.Close()
 if (Test-Path -LiteralPath $layout) {throw 'Frame reset failed.'}
 Write-Output 'PASS overhanging noninteractive trim, compact size, night switch, black and themed overrides, save, reopen and reset'
 
+function Invoke-StellarDrag([string]$tag,[double]$dx,[double]$dy) {
+    $window.UpdateLayout()
+    $handle=Find-StellarElement $window $tag
+    if (!$handle) { throw "Missing drag handle $tag" }
+    $center=$handle.TranslatePoint([Windows.Point]::new($handle.ActualWidth/2,$handle.ActualHeight/2),$window)
+    $hit=$window.InputHitTest($center)
+    if (!$hit -or ($hit -ne $handle -and !$handle.IsAncestorOf($hit))) { throw "Obstructed handle $tag" }
+    $delta=[Windows.Controls.Primitives.DragDeltaEventArgs]::new($dx,$dy)
+    $delta.RoutedEvent=[Windows.Controls.Primitives.Thumb]::DragDeltaEvent
+    $handle.RaiseEvent($delta)
+    $window.UpdateLayout()
+}
+function Get-StellarBox([string]$name) {
+    $window.GetType().GetMethod('CurrentBox',$flags).Invoke($window,[object[]]@($name))
+}
+function Invoke-StellarDesktopCommand([string]$label,[switch]$view) {
+    $scene=$window.GetType().GetField('scene',$flags).GetValue($window)
+    $eventArgs=[Windows.Input.MouseButtonEventArgs]::new([Windows.Input.Mouse]::PrimaryDevice,0,[Windows.Input.MouseButton]::Right)
+    $eventArgs.RoutedEvent=[Windows.UIElement]::MouseRightButtonUpEvent
+    $scene.RaiseEvent($eventArgs)
+    $menu=$window.GetType().GetField('desktopMenu',$flags).GetValue($window)
+    if (!$menu.IsOpen) { throw 'Blank desktop did not show a context menu.' }
+    $items=$menu.Items
+    if ($view) {
+        $parent=$items | Where-Object { $_.Header -ceq 'View' }
+        $parent.IsSubmenuOpen=$true
+        $window.Dispatcher.Invoke([Action]{},[Windows.Threading.DispatcherPriority]::ApplicationIdle)
+        if (!$parent.IsSubmenuOpen) {throw 'View submenu did not open.'}
+        $items=$parent.Items
+    }
+    $item=$items | Where-Object { $_.Header -ceq $label }
+    if (!$item) { throw "Missing desktop command $label" }
+    $item.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.MenuItem]::ClickEvent))
+    $window.UpdateLayout()
+}
+$window=[Stellar.Workspace]::new($stage)
+$window.PreviewFrame($true)
+$window.Show()
+$window.Dispatcher.Invoke([Action]{},[Windows.Threading.DispatcherPriority]::ApplicationIdle)
+$initial=Get-StellarBox 'Start'
+Invoke-StellarDrag 'Move Start' 36 0
+Invoke-StellarDrag 'Resize Start E' 38 0
+$startBox=Get-StellarBox 'Start'
+if ($startBox.X -le $initial.X -or $startBox.Width -le $initial.Width) { throw 'Start did not move and resize.' }
+Invoke-StellarButton 'Maximize Start'
+Invoke-StellarButton 'Restore Start'
+if ((Get-StellarBox 'Start') -ne $startBox) {throw 'Incorrect Start restore bounds.'}
+Invoke-StellarButton 'Minimize Start'
+Invoke-StellarButton 'Explorer'
+$before=Get-StellarBox 'Explorer'
+Invoke-StellarDrag 'Move Explorer' 12 8
+if ((Get-StellarBox 'Explorer').X -ne $before.X+12) {throw 'Title drag failed.'}
+foreach($edge in 'N','S','E','W','NE','NW','SE','SW') {
+    $before=Get-StellarBox 'Explorer'
+    $dx=if ($edge.Contains('E')) {-6} else {6}
+    $dy=if ($edge.Contains('S')) {-6} else {6}
+    Invoke-StellarDrag "Resize Explorer $edge" $dx $dy
+    $after=Get-StellarBox 'Explorer'
+    if (($edge -match '[EW]' -and $after.Width -ne $before.Width-6) -or
+        ($edge -match '[NS]' -and $after.Height -ne $before.Height-6)) { throw "Resize failed $edge" }
+}
+$normal=Get-StellarBox 'Explorer'
+Assert-StellarFrame 'Explorer' $true $true
+Invoke-StellarButton 'Maximize Explorer'
+$max=Get-StellarBox 'Explorer'
+if ($max.Width -le $normal.Width -or $max.Height -le $normal.Height) { throw 'Maximize failed.' }
+Invoke-StellarButton 'Minimize Explorer'
+if ((Get-StellarFrame 'Explorer').IsVisible) { throw 'Minimize failed.' }
+Invoke-StellarButton 'Explorer'
+if ((Get-StellarBox 'Explorer') -ne $max) { throw 'Taskbar failed to restore maximized panel.' }
+Invoke-StellarButton 'Restore Explorer'
+if ((Get-StellarBox 'Explorer') -ne $normal) { throw 'Incorrect restored bounds.' }
+Invoke-StellarButton 'Close Explorer'
+foreach ($name in 'Task Manager','Personalize','App') {
+    if ($name -eq 'App') {Invoke-StellarButton 'Open Documents'} else {Invoke-StellarButton $name}
+    Invoke-StellarButton "Maximize $name"
+    Invoke-StellarButton "Restore $name"
+    Invoke-StellarButton "Close $name"
+}
+Write-Output 'PASS WPF title and eight resize handle hit tests, Start move and resize, maximize, minimize, taskbar and restore'
+$sizes=foreach ($size in 'Small','Medium','Large') {
+    Invoke-StellarDesktopCommand "$size icons" -view
+    (Find-StellarElement $window 'Open Documents').Content.Children[0].Width
+}
+if (!($sizes[0] -lt $sizes[1] -and $sizes[1] -lt $sizes[2])) {throw 'Icon size commands did not resize tiles.'}
+$tiles=$window.GetType().GetField('icons',$flags).GetValue($window)
+$drop=$window.GetType().GetMethod('DropIcon',$flags)
+$prefs=$window.GetType().GetField('prefs',$flags).GetValue($window)
+Invoke-StellarDesktopCommand 'Align to grid' -view
+[void]$drop.Invoke($window,[object[]]@('Documents',($tiles.ActualWidth*.91),($tiles.ActualHeight*.88)))
+if (!$prefs.Free -or $prefs.Positions['Everyday|Documents'].X -lt .9) {throw 'Free placement failed.'}
+Invoke-StellarDesktopCommand 'Align to grid' -view
+[void]$drop.Invoke($window,[object[]]@('Documents',($tiles.ActualWidth*.94),($tiles.ActualHeight*.62)))
+if ($prefs.Free -or $prefs.Positions.Count -ne 0 -or $prefs.Cells['Everyday|Documents'] -ne 22) {throw 'Free grid cell drop failed.'}
+$newCatalog=Get-Content -LiteralPath $example -Raw | ConvertFrom-Json
+$newCatalog.Profiles[0].Apps[1].Label='New tile'
+$catalogFile=Join-Path $stage 'Desktop.local.json'
+$newCatalog | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $catalogFile -Encoding UTF8
+Invoke-StellarDesktopCommand 'Refresh'
+if (!(Find-StellarElement $window 'Open New tile') -or (Find-StellarElement $window 'Open Pictures') -or
+    $prefs.Cells['Everyday|Documents'] -ne 22 -or !$prefs.Large) {throw 'Shortcut refresh lost layout.'}
+Set-Content -LiteralPath $catalogFile -Value 'invalid' -Encoding ASCII
+Invoke-StellarDesktopCommand 'Refresh'
+if (!(Find-StellarElement $window 'Open New tile')) {throw 'Bad shortcut list replaced working view.'}
+if (Test-Path -LiteralPath $layout) {throw 'Geometry or refresh saved without request.'}
+Invoke-StellarDesktopCommand 'Save layout'
+$window.Close()
+Remove-Item -LiteralPath $catalogFile
+$window=[Stellar.Workspace]::new($stage)
+$window.Show()
+Invoke-StellarButton 'Explorer'
+$prefs=$window.GetType().GetField('prefs',$flags).GetValue($window)
+if ((Get-StellarBox 'Explorer') -ne $normal -or $prefs.Cells['Everyday|Documents'] -ne 22 -or !$prefs.Large) {
+    throw 'Layout failed to survive reopening with an updated catalog.'
+}
+$window.Width=780
+$window.Height=555
+$window.UpdateLayout()
+Invoke-StellarDrag 'Move Explorer' 4000 4000
+$clamped=Get-StellarBox 'Explorer'
+$canvas=$window.GetType().GetField('windows',$flags).GetValue($window)
+if ($clamped.X -lt 40 -or $clamped.Y -lt 40 -or $clamped.Right -gt $canvas.ActualWidth-39 -or
+    $clamped.Bottom -gt $canvas.ActualHeight-39) { throw 'Frame not kept within desktop.' }
+Invoke-StellarButton 'Personalize'
+Invoke-StellarButton 'Reset'
+Invoke-StellarButton 'Reset'
+$window.Close()
+if (Test-Path -LiteralPath $layout) {throw 'Interaction reset failed.'}
+Write-Output 'PASS blank desktop View submenu, three sizes, alignment, free and cell drops, refresh, invalid catalog, saved bounds and compact clamp'
+
 $other='{"Format":"unrelated"}'
 Set-Content -LiteralPath $layout -Value $other -NoNewline -Encoding ASCII
 $window=[Stellar.Workspace]::new($stage)
@@ -371,7 +502,7 @@ if (!$child.CloseMainWindow() -or !$wrapper.WaitForExit(10000) -or $wrapper.Exit
     throw 'Desktop did not exit cleanly.'
 }
 
-if ((Get-FileHash -LiteralPath $example).Hash -ne $hash -or (Get-ChildItem -LiteralPath $stage -Force).Count -ne 9) {
+if ((Get-FileHash -LiteralPath $example).Hash -ne $hash -or (Get-ChildItem -LiteralPath $stage -Force).Count -ne 10) {
     throw 'Unexpected changes after clean desktop exit.'
 }
 Write-Output "PASS fresh Desktop.cmd to detected window $($watch.ElapsedMilliseconds) ms, shell private memory $privateMiB MiB, clean exit"

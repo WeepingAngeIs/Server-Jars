@@ -252,8 +252,8 @@ namespace Stellar {
             return new ContextMenu { Background=B(Surface),Foreground=B(ink),BorderBrush=B(Wash),
                 FontFamily=FontFamily,FontSize=14, Padding=new Thickness(5), MinWidth=226 };
         }
-        void Entry(ContextMenu menu,string title,Action action,bool on) {
-            var item=new MenuItem { Header=title,IsChecked=on,Foreground=B(ink),Background=Brushes.Transparent };
+        void Entry(ContextMenu menu,string title,Action action,bool on,MenuItem parent=null) {
+            var item=new MenuItem { Header=title,IsChecked=on,Foreground=B(ink),Background=parent==null?Brushes.Transparent:B(Surface) };
             var row=new FrameworkElementFactory(typeof(Border));
             row.SetValue(Border.BackgroundProperty,new TemplateBindingExtension(Control.BackgroundProperty));
             row.SetValue(Border.CornerRadiusProperty,new CornerRadius(8));
@@ -268,7 +268,7 @@ namespace Stellar {
             template.Triggers.Add(trigger);
             item.Template=template;
             item.Click+=delegate {menu.IsOpen=false;action();};
-            menu.Items.Add(item);
+            if(parent==null)menu.Items.Add(item);else parent.Items.Add(item);
         }
         bool IsBlack(string key) {
             bool result;

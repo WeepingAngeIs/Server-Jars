@@ -15,9 +15,9 @@ namespace Stellar {
         readonly LayoutFile store;
         internal Layout prefs;
         internal Space active;
-        readonly Grid scene=new Grid();
+        readonly Grid scene=new Grid {Background=Brushes.Transparent};
         readonly Canvas petals=new Canvas {IsHitTestVisible=false,ClipToBounds=true};
-        readonly UniformGrid icons=new UniformGrid {Rows=4,Columns=6, Margin=new Thickness(24,76,24,16)};
+        readonly Canvas icons=new Canvas {Background=Brushes.Transparent,Margin=new Thickness(24,76,24,16)};
         readonly Canvas windows=new Canvas {ClipToBounds=true};
         readonly Dictionary<string,Border> frames=new Dictionary<string,Border>();
         readonly DispatcherTimer tick=new DispatcherTimer {Interval=TimeSpan.FromSeconds(2)};
@@ -107,10 +107,10 @@ namespace Stellar {
             root.Children.Add(dock); root.Children.Add(scene);
             scene.Children.Add(petals); scene.Children.Add(icons);
             scene.Children.Add(windows);
-            start.HorizontalAlignment=HorizontalAlignment.Left;
-            start.Width=365; start.Margin=new Thickness(20,4,20,4);
+            var menuLayer=new Canvas();
+            menuLayer.Children.Add(start);
             Shadow(start); start.Visibility=Visibility.Collapsed;
-            scene.Children.Add(start);
+            scene.Children.Add(menuLayer);
             toast.Child=status; toast.HorizontalAlignment=HorizontalAlignment.Center;
             toast.VerticalAlignment=VerticalAlignment.Bottom; toast.Margin=new Thickness(4,4,4,12);
             toast.IsHitTestVisible=false; toast.Visibility=Visibility.Collapsed;
@@ -130,7 +130,18 @@ namespace Stellar {
             PreviewMouseWheel+=delegate {Wake();};
             Deactivated+=delegate {Motion();};
             StateChanged+=delegate {Motion();};
-            scene.SizeChanged+=delegate { Motion(); foreach(var f in frames.Values) Fit(f); };
+            scene.SizeChanged+=delegate { Motion(); };
+            windows.SizeChanged+=delegate {
+                foreach(string name in frames.Keys)Fit(name);
+                if(start.Visibility==Visibility.Visible)Fit(StartPanel);
+            };
+            icons.SizeChanged+=delegate {PlaceIcons();};
+            scene.MouseRightButtonUp+=(s,e)=>{
+                if(e.OriginalSource!=scene && e.OriginalSource!=icons)return;
+                e.Handled=true;OpenDesktopMenu();
+            };
+            scene.MouseLeftButtonDown+=(s,e)=>{if(e.OriginalSource==scene || e.OriginalSource==icons)Menu(false);};
+            PreviewKeyDown+=(s,e)=>{if(e.Key==System.Windows.Input.Key.F5){e.Handled=true;ReloadShortcuts();}};
             Closed+=delegate { tick.Stop();hide.Stop();Landscape.Petals(petals,false); };
             PreviewKeyDown+=(sender,e)=>{Wake();if(e.Key==System.Windows.Input.Key.Escape){Menu(false);e.Handled=true;}};
             windows.MouseDown+=delegate {Menu(false);};
@@ -151,11 +162,9 @@ namespace Stellar {
             if(drawn!=sceneStyle) {drawn=sceneStyle;sky=Landscape.Sky(prefs.Theme,Night,Depth);}
             ((Panel)Content).Background=sky;
             dock.Margin=prefs.Flowers?new Thickness(23,16,23,16):new Thickness(14,10,14,10);
-            start.Margin=prefs.Flowers?new Thickness(44,40,32,38):new Thickness(20,4,20,4);
             clock.Foreground=status.Foreground=B(ink);toast.Background=B(Surface);
             toast.BorderBrush=B(Wash);
             DockPanel.SetDock(dock,prefs.Top?Dock.Top:Dock.Bottom);
-            start.VerticalAlignment=prefs.Top?VerticalAlignment.Top:VerticalAlignment.Bottom;
             var header=Box(Frost,18,3);
             header.ContextMenu=BorderMenu("Toolbar");
             header.BorderBrush=B(IsBlack("Toolbar")?"#000000":Night?"#594264":"#F9FFFFFF");
@@ -173,7 +182,7 @@ namespace Stellar {
             if(scene.Children.Count>5) scene.Children.RemoveAt(2);
             scene.Children.Insert(2,header);
             DrawGrid();Bar();Motion();
-            foreach(string key in frames.Keys.ToArray()) { Fill(key);Fit(frames[key]); }
+            foreach(string key in frames.Keys.ToArray()) Fill(key);
             if(start.Visibility==Visibility.Visible) Menu(true);
         }
         string Key(string label){return active.Name+"|"+label;}
@@ -213,13 +222,7 @@ namespace Stellar {
         }
         void DrawGrid() {
             icons.Children.Clear();
-            for(int i=0;i<24;i++) {
-                int cell=i%6*4+i/6;
-                var app=active.Apps.FirstOrDefault(a=>prefs.Cells[Key(a.Label)]==cell);
-                var host=new Grid { Background=Brushes.Transparent };
-                host.MouseDown+=delegate {Menu(false);};
-                icons.Children.Add(host);
-                if(app==null) continue;
+            foreach(var app in active.Apps) {
                 var stack=new StackPanel {HorizontalAlignment=HorizontalAlignment.Center};
                 var badge=Badge(app,prefs.Compact?34:46); Shadow(badge); stack.Children.Add(badge);
                 var caption=Box(Frost,10,3);
@@ -230,24 +233,11 @@ namespace Stellar {
                 var b=Btn("Open "+app.Label,stack,()=>Preview(app));
                 b.ToolTip=app.Label+"  \u00b7  Drag to arrange"; b.Padding=new Thickness(1);
                 b.Background=Brushes.Transparent; b.VerticalAlignment=VerticalAlignment.Center;
-                Point origin=new Point();
-                b.PreviewMouseLeftButtonDown+=(o,e)=>{origin=e.GetPosition(icons);Menu(false);};
-                b.PreviewMouseMove+=(o,e)=>{
-                    if(!b.IsMouseCaptured || e.LeftButton!=MouseButtonState.Pressed ||
-                       (e.GetPosition(icons)-origin).Length<6) return;
-                    b.ReleaseMouseCapture();
-                    DragDrop.DoDragDrop(b,new DataObject("StellarTile",app.Label),DragDropEffects.Move);
-                };
+                DragIcon(b,app);
                 b.PreviewMouseRightButtonDown+=(o,e)=>{Pin(app);e.Handled=true;};
-                host.Children.Add(b);
+                icons.Children.Add(b);
             }
-            icons.AllowDrop=true;
-            icons.Drop-=Dropped;icons.Drop+=Dropped;
-        }
-        void Dropped(object sender,DragEventArgs e) {
-            if(!e.Data.GetDataPresent("StellarTile"))return;
-            Point p=e.GetPosition(icons);
-            MoveIcon((string)e.Data.GetData("StellarTile"),4*(int)(6*p.X/icons.ActualWidth)+(int)(4*p.Y/icons.ActualHeight));
+            PlaceIcons();
         }
 
         internal void Pin(DeskItem item) {
@@ -298,9 +288,8 @@ namespace Stellar {
             start.Visibility=show?Visibility.Visible:Visibility.Collapsed;
             if(!show)return;
             var panel=new StackPanel();
-            var brand=Row();brand.Children.Add(Landscape.Flower(30,Accent));
-            brand.Children.Add(Text("  Stellar   ",23,true));
-            brand.Children.Add(PictureButton("Start"));panel.Children.Add(brand);
+            var page=new DockPanel();
+            var brand=TitleRow(StartPanel);DockPanel.SetDock(brand,Dock.Top);page.Children.Add(brand);
             var spaces=new WrapPanel {Margin=new Thickness(0,12,0,12)};
             foreach(var s in store.Spaces) {
                 var space=s;spaces.Children.Add(Btn("Space "+s.Name,s.Name,()=>Choose(space),space==active));
@@ -324,11 +313,12 @@ namespace Stellar {
                 line.Children.Add(open);panel.Children.Add(line);
             }
             var picture=ImageFor("Start");
-            start.Width=picture!=null && Portrait(PhotoStyle("Start"))?(prefs.Flowers?662:690):365;
-            panel.Margin=new Thickness(prefs.Flowers?12:6,4,6,4);
-            var scroll=Scroll(panel);
-            scroll.MaxHeight=502;
-            Frame(start,"Start",Decorate("Start",scroll,picture));
+            start.Tag=picture!=null && Portrait(PhotoStyle("Start"))?(prefs.Flowers?690.0:710.0):375.0;
+            page.Children.Add(Scroll(panel));
+            Fit(StartPanel);
+            var inside=new Border {Child=page,Padding=new Thickness(prefs.Flowers?12:6,4,6,4)};
+            Frame(start,StartPanel,Decorate(StartPanel,inside,picture));
+            Grips(StartPanel);
         }
 
         internal bool IsShown(string key){return frames.ContainsKey(key)&&frames[key].Visibility==Visibility.Visible;}
@@ -346,24 +336,14 @@ namespace Stellar {
             if(name==Options)confirm=false;
             Bar(); RefreshTasks();
         }
-        void Fit(Border f) {
-            double pad=prefs.Flowers?37:0;
-            f.Width=Math.Min((double)f.Tag,Math.Max(300,windows.ActualWidth-Math.Max(20,pad*2)));
-            f.Height=Math.Min(f==GetOptions()?524:474,Math.Max(240,windows.ActualHeight-Math.Max(16,pad*2)));
-            Canvas.SetLeft(f,Math.Max(pad,Math.Min(Canvas.GetLeft(f),windows.ActualWidth-f.Width-pad)));
-            Canvas.SetTop(f,Math.Max(pad,Math.Min(Canvas.GetTop(f),windows.ActualHeight-f.Height-pad)));
-        }
         DeskItem preview;
-        Border GetOptions() { Border result;frames.TryGetValue(Options,out result);return result; }
         void Preview(DeskItem item){preview=item;Open("App");}
         internal void Open(string name) {
             Menu(false);
             Border f;
             if(!frames.TryGetValue(name,out f)){
-                f=new WindowFrame {CornerRadius=new CornerRadius(21)};f.Tag=name==Files?682.0:name==Options?526.0:558.0;
-                Canvas.SetLeft(f,Math.Max(10,(windows.ActualWidth-(double)f.Tag)/2+frames.Count*18));
-                Canvas.SetTop(f,Math.Max(8,(windows.ActualHeight-474)/2+frames.Count*13));
-                windows.Children.Add(f);frames[name]=f;Fit(f);
+                f=new WindowFrame {CornerRadius=new CornerRadius(21)};
+                windows.Children.Add(f);frames[name]=f;
                 f.PreviewMouseDown+=delegate {Panel.SetZIndex(f,++front);Menu(false);};
             }
             f.Visibility=Visibility.Visible;Panel.SetZIndex(f,++front);
@@ -375,34 +355,12 @@ namespace Stellar {
             var picture=ImageFor(name);
             double desired=(name==Files?682.0:name==Options?526.0:558.0)+
                 (picture!=null && Portrait(PhotoStyle(name))?318:0);
-            if(desired!=(double)f.Tag) {
-                double center=Canvas.GetLeft(f)+f.Width/2;
-                f.Tag=desired;
-                Canvas.SetLeft(f,center-desired/2);
-                Fit(f);
-            }
+            f.Tag=desired;Fit(name);
             var page=new DockPanel();
             var title=Box(Wash,14,2);
             if(Night)title.BorderBrush=B("#54405D");
             if(prefs.Flowers)title.Padding=new Thickness(17,3,17,2);
-            var line=new DockPanel();
-            var actions=Row();
-            actions.Children.Add(PictureButton(name));
-            actions.Children.Add(Btn("Minimize "+name,"\u2014",()=>Minimize(name)));
-            actions.Children.Add(Btn("Close "+name,"\u00D7",()=>ClosePanel(name)));
-            DockPanel.SetDock(actions,Dock.Right);line.Children.Add(actions);
-            var drag=new DockPanel {Background=Brushes.Transparent,Cursor=Cursors.SizeAll,Margin=new Thickness(11,0,0,0)};
-            drag.Children.Add(Landscape.Flower(23,Accent));
-            drag.Children.Add(Text("   "+(name=="App"?preview.Label:name),16,true));
-            Point delta=new Point();
-            drag.MouseLeftButtonDown+=(o,e)=>{delta=e.GetPosition(f);drag.CaptureMouse();};
-            drag.MouseMove+=(o,e)=>{
-                if(!drag.IsMouseCaptured)return;
-                var p=e.GetPosition(windows);
-                Canvas.SetLeft(f,p.X-delta.X);Canvas.SetTop(f,p.Y-delta.Y);Fit(f);
-            };
-            drag.MouseLeftButtonUp+=delegate {drag.ReleaseMouseCapture();};
-            line.Children.Add(drag);title.Child=line;
+            title.Child=TitleRow(name);
             DockPanel.SetDock(title,Dock.Top);page.Children.Add(title);
             var body=new StackPanel {Margin=new Thickness(12,10,12,6)};
             if(name==Options) Customize(body);
@@ -422,6 +380,7 @@ namespace Stellar {
             if(picture!=null) decorated.Margin=new Thickness(0,7,0,0);
             page.Children.Add(decorated);
             Frame(f,name=="App"?PictureKey(name):name,page);
+            Grips(name);
         }
 
         void Section(Panel parent,string name) {
@@ -447,7 +406,7 @@ namespace Stellar {
             var choices=new WrapPanel();
             choices.Children.Add(Btn("Edge",prefs.Top?"Top":"Bottom",()=>{prefs.Top=!prefs.Top;Redraw();}));
             choices.Children.Add(Btn("Align",prefs.Left?"Left":"Centered",()=>{prefs.Left=!prefs.Left;Bar();Fill(Options);}));
-            choices.Children.Add(Btn("Density",prefs.Compact?"Small icons":"Large icons",()=>{prefs.Compact=!prefs.Compact;Redraw();}));
+            choices.Children.Add(Btn("Density",IconSize+" icons",()=>SetIconSize(prefs.Compact?"Large":prefs.Large?"Medium":"Small")));
             choices.Children.Add(Btn("Petals",prefs.Still?"Petals off":prefs.Continuous?"Petals on":"Petals auto",()=>{
                 if(prefs.Still) {prefs.Still=false;prefs.Continuous=true;}
                 else if(prefs.Continuous) prefs.Continuous=false;

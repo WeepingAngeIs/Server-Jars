@@ -1,0 +1,238 @@
+using System;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace Stellar {
+    public sealed partial class Workspace {
+        const string StartPanel="Start";
+        static double Clamp(double value,double low,double high) {return Math.Max(low,Math.Min(high,value));}
+        string PlacementKey(string name) {return name=="App"?PictureKey(name):name;}
+        Border PanelFor(string name) {return name==StartPanel?start:frames[name];}
+        double PaddingForFrames {get{return prefs.Flowers?40:0;}}
+        Rect WorkArea() {
+            double pad=PaddingForFrames;
+            return new Rect(pad,pad,Math.Max(1,windows.ActualWidth-2*pad),Math.Max(1,windows.ActualHeight-2*pad));
+        }
+        static double MinPanelWidth(string name) {
+            return name==Files?524:name==StartPanel?350:name==Tasks?498:438;
+        }
+        Rect Limited(string name,Rect box) {
+            var area=WorkArea();
+            double w=Clamp(box.Width,Math.Min(area.Width,MinPanelWidth(name)),area.Width);
+            double h=Clamp(box.Height,Math.Min(area.Height,238),area.Height);
+            return new Rect(Clamp(box.Left,area.Left,area.Right-w),Clamp(box.Top,area.Top,area.Bottom-h),w,h);
+        }
+        bool Maximized(string name) {
+            Placement saved;
+            return prefs.Windows.TryGetValue(PlacementKey(name),out saved) && saved.Maximized;
+        }
+        void Fit(string name) {
+            if(windows.ActualWidth<=0 || windows.ActualHeight<=0)return;
+            var f=PanelFor(name);
+            var area=WorkArea();
+            Placement saved;
+            Rect box;
+            if(prefs.Windows.TryGetValue(PlacementKey(name),out saved)) {
+                box=saved.Maximized?area:Limited(name,new Rect(saved.X,saved.Y,saved.W,saved.H));
+            } else {
+                double w=(double)f.Tag;
+                double h=name==StartPanel?534:name==Options?524:474;
+                int index=frames.Keys.ToList().IndexOf(name);
+                double x=name==StartPanel?(prefs.Flowers?44:20):(windows.ActualWidth-w)/2+index*18;
+                double edge=prefs.Flowers?40:4;
+                double y=name==StartPanel?(prefs.Top?edge:windows.ActualHeight-h-edge):(windows.ActualHeight-h)/2+index*13;
+                box=Limited(name,new Rect(x,y,w,h));
+            }
+            f.Width=box.Width;f.Height=box.Height;
+            Canvas.SetLeft(f,box.X);Canvas.SetTop(f,box.Y);
+        }
+        Rect CurrentBox(string name) {
+            var f=PanelFor(name);
+            return new Rect(Canvas.GetLeft(f),Canvas.GetTop(f),f.Width,f.Height);
+        }
+        void Remember(string name,Rect rect,bool max) {
+            prefs.Windows[PlacementKey(name)]=new Placement {X=rect.X,Y=rect.Y,W=rect.Width,H=rect.Height,Maximized=max};
+            Fit(name);
+        }
+        void Zoom(string name) {
+            if(Maximized(name))prefs.Windows[PlacementKey(name)].Maximized=false;
+            else Remember(name,CurrentBox(name),true);
+            if(name==StartPanel)Menu(true);else Fill(name);
+        }
+        void Nudge(string name,string edge,double dx,double dy) {
+            if(Maximized(name))return;
+            Rect a=WorkArea(),b=CurrentBox(name);
+            if(edge=="Move"){
+                b.Offset(dx,dy);
+            } else {
+                double w=Math.Min(a.Width,MinPanelWidth(name)),h=Math.Min(a.Height,238);
+                double l=edge.Contains("W")?Clamp(b.Left+dx,a.Left,b.Right-w):b.Left;
+                double r=edge.Contains("E")?Clamp(b.Right+dx,b.Left+w,a.Right):b.Right;
+                double t=edge.Contains("N")?Clamp(b.Top+dy,a.Top,b.Bottom-h):b.Top;
+                double bottom=edge.Contains("S")?Clamp(b.Bottom+dy,b.Top+h,a.Bottom):b.Bottom;
+                b=new Rect(new Point(l,t),new Point(r,bottom));
+            }
+            Remember(name,Limited(name,b),false);
+        }
+        Thumb Handle(string name,string edge,Cursor cursor) {
+            var face=new FrameworkElementFactory(typeof(Border));
+            face.SetValue(Border.BackgroundProperty,Brushes.Transparent);
+            var thumb=new Thumb {Template=new ControlTemplate(typeof(Thumb)){VisualTree=face},
+                Cursor=cursor,Focusable=false,Tag=(edge=="Move"?"Move "+name:"Resize "+name+" "+edge)};
+            System.Windows.Automation.AutomationProperties.SetName(thumb,(string)thumb.Tag);
+            thumb.DragDelta+=(s,e)=>Nudge(name,edge,e.HorizontalChange,e.VerticalChange);
+            if(edge=="Move")thumb.PreviewMouseLeftButtonDown+=(s,e)=>{
+                if(e.ClickCount==2){e.Handled=true;Zoom(name);}
+            };
+            return thumb;
+        }
+        void Grips(string name) {
+            if(Maximized(name))return;
+            var host=(Grid)PanelFor(name).Child;
+            var grips=new Grid {Tag="Resize handles"};
+            foreach(var edge in new[]{"N","S","W","E","NW","NE","SW","SE"}) {
+                bool corner=edge.Length==2;
+                var cursor=corner?(edge=="NW"||edge=="SE"?Cursors.SizeNWSE:Cursors.SizeNESW):
+                    (edge=="N"||edge=="S"?Cursors.SizeNS:Cursors.SizeWE);
+                var grip=Handle(name,edge,cursor);
+                if(edge.Contains("W")||edge.Contains("E")) {
+                    grip.Width=corner?17:8;
+                    grip.HorizontalAlignment=edge.Contains("W")?HorizontalAlignment.Left:HorizontalAlignment.Right;
+                }
+                if(edge.Contains("N")||edge.Contains("S")) {
+                    grip.Height=corner?17:8;
+                    grip.VerticalAlignment=edge.Contains("N")?VerticalAlignment.Top:VerticalAlignment.Bottom;
+                }
+                grips.Children.Add(grip);
+            }
+            host.Children.Add(grips);
+        }
+        UIElement TitleRow(string name) {
+            bool menu=name==StartPanel,max=Maximized(name);
+            var line=new DockPanel();
+            var actions=Row();
+            actions.Children.Add(PictureButton(name));
+            var minimize=Btn("Minimize "+name,Glyph("\uE921",12),()=>{if(menu)Menu(false);else Minimize(name);});
+            minimize.ToolTip="Minimize";
+            actions.Children.Add(minimize);
+            var zoom=Btn((max?"Restore ":"Maximize ")+name,Glyph(max?"\uE923":"\uE922",12),()=>Zoom(name));
+            zoom.ToolTip=max?"Restore":"Maximize";
+            actions.Children.Add(zoom);
+            if(!menu) {
+                var close=Btn("Close "+name,Glyph("\uE8BB",12),()=>ClosePanel(name));
+                close.ToolTip="Close";actions.Children.Add(close);
+            }
+            DockPanel.SetDock(actions,Dock.Right);line.Children.Add(actions);
+            var move=new Grid {Margin=new Thickness(menu?0:10,0,0,0)};
+            var label=new DockPanel {IsHitTestVisible=false};
+            label.Children.Add(Landscape.Flower(menu?26:22,Accent));
+            label.Children.Add(Text("  "+(name=="App"?preview.Label:menu?"Stellar":name),menu?19:16,true));
+            move.Children.Add(label);move.Children.Add(Handle(name,"Move",max?Cursors.Arrow:Cursors.SizeAll));
+            line.Children.Add(move);
+            return line;
+        }
+
+        ContextMenu desktopMenu;
+        void OpenDesktopMenu() {
+            Menu(false);
+            var menu=PopupMenu();
+            desktopMenu=menu;
+            var view=new MenuItem {Header="View",Foreground=B(ink),Background=B(Surface)};
+            menu.Items.Add(view);
+            foreach(string size in new[]{"Small","Medium","Large"}) {
+                string value=size;
+                Entry(menu,size+" icons",()=>SetIconSize(value),IconSize==size,view);
+            }
+            view.Items.Add(new Separator());
+            Entry(menu,"Align to grid",()=>{
+                prefs.Free=!prefs.Free;
+                if(!prefs.Free)prefs.Positions.Clear();
+                DrawGrid();
+            },!prefs.Free,view);
+            Entry(menu,"Refresh",ReloadShortcuts,false);
+            menu.Items.Add(new Separator());
+            Entry(menu,"Personalize",()=>Open(Options),false);
+            Entry(menu,"Save layout",()=>Persist(false),false);
+            menu.PlacementTarget=scene;menu.Placement=PlacementMode.MousePoint;menu.IsOpen=true;
+        }
+        void ReloadShortcuts() {
+            try {store.Refresh(prefs);}
+            catch {Notice("Cannot read the shortcut list. Kept the current desktop.");return;}
+            var previous=active;
+            active=store.Spaces.FirstOrDefault(s=>s.Name==previous.Name)??store.Spaces[0];
+            if(frames.ContainsKey("App")){
+                var next=active.Apps.FirstOrDefault(a=>a.Label==preview.Label);
+                if(next==null||active.Name!=previous.Name)ClosePanel("App");else preview=next;
+            }
+            Redraw();
+            Notice("Stellar shortcuts refreshed.");
+        }
+        string IconSize {get{return prefs.Compact?"Small":prefs.Large?"Large":"Medium";}}
+        void SetIconSize(string value) {
+            prefs.Compact=value=="Small";prefs.Large=value=="Large";
+            DrawGrid();
+            if(frames.ContainsKey(Options))Fill(Options);
+        }
+        void PlaceIcons() {
+            double width=icons.ActualWidth,height=icons.ActualHeight;
+            if(width<1||height<1)return;
+            foreach(Button button in icons.Children) {
+                string key=Key(((string)button.Tag).Substring(5));
+                int slot=prefs.Cells[key];
+                Position point;
+                bool free=prefs.Free && prefs.Positions.ContainsKey(key);
+                point=free?prefs.Positions[key]:new Position{X=(slot/4+.5)/6,Y=(slot%4+.5)/4};
+                button.MaxWidth=Math.Max(34,width/6-3);
+                button.MaxHeight=Math.Max(34,height/4-2);
+                var stack=(StackPanel)button.Content;
+                var badge=(Border)stack.Children[0];
+                double desired=prefs.Compact?32:prefs.Large?62:46;
+                double side=Math.Max(22,Math.Min(desired,height/4-36));
+                badge.Width=badge.Height=side;
+                ((TextBlock)badge.Child).FontSize=side/2;
+                button.Measure(new Size(width/6,height/4));
+                double w=button.DesiredSize.Width,h=button.DesiredSize.Height;
+                Canvas.SetLeft(button,Clamp(point.X*width-w/2,0,width-w));
+                Canvas.SetTop(button,Clamp(point.Y*height-h/2,0,height-h));
+            }
+        }
+        void DropIcon(string label,double x,double y) {
+            double w=icons.ActualWidth,h=icons.ActualHeight;
+            if(w<=0||h<=0||x<0||y<0||x>w||y>h||!prefs.Cells.ContainsKey(Key(label))) {PlaceIcons();return;}
+            int cell=Math.Min(5,(int)(6*x/w))*4+Math.Min(3,(int)(4*y/h));
+            if(prefs.Free)prefs.Positions[Key(label)]=new Position{X=x/w,Y=y/h};
+            MoveIcon(label,cell);
+        }
+        void DragIcon(Button button,DeskItem app) {
+            Point origin=new Point(),at=new Point();
+            bool dragging=false;
+            button.PreviewMouseLeftButtonDown+=(o,e)=>{
+                origin=e.GetPosition(icons);at=e.GetPosition(button);
+                Menu(false);
+            };
+            button.PreviewMouseMove+=(o,e)=>{
+                if(!button.IsMouseCaptured || e.LeftButton!=MouseButtonState.Pressed)return;
+                Point now=e.GetPosition(icons);
+                if(!dragging && (now-origin).Length<6)return;
+                dragging=true;button.Opacity=.78;Panel.SetZIndex(button,1);
+                Canvas.SetLeft(button,now.X-at.X);Canvas.SetTop(button,now.Y-at.Y);
+                e.Handled=true;
+            };
+            button.PreviewMouseLeftButtonUp+=(o,e)=>{
+                if(!dragging)return;
+                var p=e.GetPosition(icons);
+                dragging=false;e.Handled=true;
+                button.Opacity=1;Panel.SetZIndex(button,0);button.ReleaseMouseCapture();
+                DropIcon(app.Label,p.X,p.Y);
+            };
+            button.LostMouseCapture+=delegate {
+                if(!dragging)return;
+                dragging=false;button.Opacity=1;Panel.SetZIndex(button,0);PlaceIcons();
+            };
+        }
+    }
+}

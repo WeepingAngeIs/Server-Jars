@@ -13,7 +13,22 @@ namespace Stellar {
         public string Mode {get;set;}
         public int Strength {get;set;}
     }
+    public sealed class Placement {
+        public double X {get;set;}
+        public double Y {get;set;}
+        public double W {get;set;}
+        public double H {get;set;}
+        public bool Maximized {get;set;}
+    }
+    public sealed class Position {
+        public double X {get;set;}
+        public double Y {get;set;}
+    }
     public sealed class Layout {
+        public Dictionary<string,Placement> Windows {get;set;}
+        public Dictionary<string,Position> Positions {get;set;}
+        public bool Free {get;set;}
+        public bool Large {get;set;}
         public bool Night {get;set;}
         public bool BlackBorders {get;set;}
         public bool Flowers {get;set;}
@@ -35,10 +50,10 @@ namespace Stellar {
 
     internal sealed class LayoutFile {
         readonly JavaScriptSerializer json=new JavaScriptSerializer { MaxJsonLength=65536 };
-        readonly string file;
+        readonly string file,folder;
         const string Format="Stellar.Desktop/1";
         string prior;
-        internal readonly Space[] Spaces;
+        internal Space[] Spaces {get;private set;}
         internal bool Blocked;
 
         static bool Valid(string s) {
@@ -50,21 +65,59 @@ namespace Stellar {
                 throw new IOException("Expected a small local file.");
         }
         internal LayoutFile(string folder) {
+            this.folder=folder;
+            Spaces=CatalogFromDisk();
+            file=Path.Combine(folder,"Desktop.layout.json");
+        }
+        Space[] CatalogFromDisk() {
             string src=Path.Combine(folder,"Desktop.local.json");
             if(!File.Exists(src)) src=Path.Combine(folder,"Desktop.example.json");
             Ordinary(src);
-            Spaces=json.Deserialize<Catalog>(File.ReadAllText(src)).Profiles;
-            if(Spaces==null || Spaces.Length<1 || Spaces.Length>8 ||
-                Spaces.Any(s=>s==null || !Valid(s.Name) || s.Apps==null || s.Apps.Length>24 ||
+            var spaces=json.Deserialize<Catalog>(File.ReadAllText(src)).Profiles;
+            if(spaces==null || spaces.Length<1 || spaces.Length>8 ||
+                spaces.Any(s=>s==null || !Valid(s.Name) || s.Apps==null || s.Apps.Length>24 ||
                 s.Apps.Any(a=>a==null || !Valid(a.Label)) ||
                 s.Apps.Select(a=>a.Label).Distinct().Count()!=s.Apps.Length) ||
-                Spaces.Select(s=>s.Name).Distinct().Count()!=Spaces.Length)
+                spaces.Select(s=>s.Name).Distinct().Count()!=spaces.Length)
                 throw new InvalidDataException("Check the desktop labels.");
-            file=Path.Combine(folder,"Desktop.layout.json");
+            return spaces;
+        }
+        internal void Refresh(Layout layout) {
+            Space[] incoming=CatalogFromDisk();
+            Reconcile(layout,incoming);
+            Spaces=incoming;
+        }
+        // Keep assignments for surviving shortcuts before finding slots for new ones.
+        static void Reconcile(Layout layout,Space[] spaces) {
+            var cells=new Dictionary<string,int>();
+            var pins=new Dictionary<string,List<string>>();
+            foreach(var space in spaces) {
+                var used=new HashSet<int>();
+                var keys=space.Apps.Select(a=>space.Name+"|"+a.Label).ToArray();
+                foreach(string key in keys) {
+                    int slot;
+                    if(!layout.Cells.TryGetValue(key,out slot))continue;
+                    if(slot<0 || slot>=24 || !used.Add(slot))throw new InvalidDataException();
+                    cells.Add(key,slot);
+                }
+                foreach(string key in keys.Where(k=>!cells.ContainsKey(k))){
+                    int slot=Enumerable.Range(0,24).First(i=>!used.Contains(i));
+                    cells.Add(key,slot);used.Add(slot);
+                }
+                List<string> priorPins;
+                if(!layout.Pins.TryGetValue(space.Name,out priorPins))priorPins=space.Apps.Take(3).Select(a=>a.Label).ToList();
+                if(priorPins.Count>6 || priorPins.Distinct().Count()!=priorPins.Count)throw new InvalidDataException();
+                pins.Add(space.Name,priorPins.Where(label=>space.Apps.Any(a=>a.Label==label)).ToList());
+            }
+            layout.Positions=layout.Positions.Where(p=>cells.ContainsKey(p.Key) && p.Value!=null &&
+                p.Value.X>=0 && p.Value.X<=1 && p.Value.Y>=0 && p.Value.Y<=1).ToDictionary(p=>p.Key,p=>p.Value);
+            layout.Cells=cells;layout.Pins=pins;
+            if(!pins.ContainsKey(layout.First))layout.First=spaces[0].Name;
         }
 
         internal Layout Defaults() {
             var d=new Layout { Format=Format, First=Spaces[0].Name, Pictures=new Dictionary<string,Backdrop>(),
+                Windows=new Dictionary<string,Placement>(),Positions=new Dictionary<string,Position>(),
                 Borders=new Dictionary<string,bool>(),
                 Cells=new Dictionary<string,int>(),Pins=new Dictionary<string,List<string>>() };
             foreach(var s in Spaces) {
@@ -83,19 +136,17 @@ namespace Stellar {
                 Layout x=json.Deserialize<Layout>(raw);
                 if(x.Borders==null) x.Borders=new Dictionary<string,bool>();
                 if(x.Pictures==null) x.Pictures=new Dictionary<string,Backdrop>();
+                if(x.Windows==null)x.Windows=new Dictionary<string,Placement>();
+                if(x.Positions==null)x.Positions=new Dictionary<string,Position>();
                 if(x.Format!=Format || x.Theme<0 || x.Theme>2 || x.Pins==null || x.Cells==null ||
-                   !d.Pins.ContainsKey(x.First) || d.Cells.Count!=x.Cells.Count || d.Pins.Count!=x.Pins.Count)
+                   !Valid(x.First) || x.Pins.Count<1 || !x.Pins.ContainsKey(x.First))
                     throw new InvalidDataException();
-                foreach(var s in Spaces) {
-                    var taken=new HashSet<int>();
-                    foreach(var app in s.Apps) {
-                        int i=x.Cells[s.Name+"|"+app.Label];
-                        if(i<0 || i>=24 || !taken.Add(i)) throw new InvalidDataException();
-                    }
-                    var pins=x.Pins[s.Name];
-                    if(pins.Count>6 || pins.Distinct().Count()!=pins.Count ||
-                        pins.Any(label=>!s.Apps.Any(a=>a.Label==label))) throw new InvalidDataException();
+                foreach(var pair in x.Windows) {
+                    var p=pair.Value;
+                    if(p==null || p.W<=0 || p.H<=0 || new[]{p.X,p.Y,p.W,p.H}.Any(v=>Double.IsNaN(v)||Double.IsInfinity(v)))
+                        throw new InvalidDataException();
                 }
+                Reconcile(x,Spaces);
                 prior=raw;
                 return x;
             } catch { Blocked=true; return d; }
