@@ -22,7 +22,7 @@ namespace Stellar {
             return b;
         }
 
-        static void Start(Tile tile) {
+        static ProcessStartInfo Target(Tile tile) {
             Session.CheckTile(tile);
             string target=tile.Target;
             switch(target) {
@@ -36,11 +36,19 @@ namespace Stellar {
             if (target.StartsWith("shell:AppsFolder\\",StringComparison.Ordinal))
                 info=new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),
                     "explorer.exe"),target) { UseShellExecute=true };
-            if (File.Exists(target)) info.WorkingDirectory=Path.GetDirectoryName(target);
+            if (Path.IsPathRooted(target) && File.Exists(target)) info.WorkingDirectory=Path.GetDirectoryName(target);
+            return info;
+        }
+
+        static void Launch(ProcessStartInfo info) {
             using (var process=Process.Start(info)) { }
         }
 
         internal static Form Build(Settings settings, Profile selected) {
+            return Build(settings,selected,Launch);
+        }
+
+        internal static Form Build(Settings settings, Profile selected, Action<ProcessStartInfo> launch) {
             var window=new Form {
                 Text="Stellar", BackColor=Ink, ForeColor=Paper, StartPosition=FormStartPosition.CenterScreen,
                 ClientSize=new Size(794,500), MinimumSize=new Size(548,390),
@@ -78,8 +86,12 @@ namespace Stellar {
                     button.FlatAppearance.BorderColor=Color.FromArgb(64,67,89);
                     button.AccessibleDescription=item.Target;
                     button.Click += delegate {
-                        try { Start(item); }
-                        catch (Exception ex) { MessageBox.Show(window,ex.Message,"Stellar"); }
+                        try {
+                            launch(Target(item));
+                            if (item.CloseAfterLaunch) window.Close();
+                        } catch (Exception) {
+                            footer.Text="Could not open " + item.Label + ". Check its path or app installation.";
+                        }
                     };
                     cards.Controls.Add(button);
                 }
@@ -104,7 +116,7 @@ namespace Stellar {
 
         internal static void Show(Settings settings, Profile selected) {
             Application.EnableVisualStyles();
-            using (var window=Build(settings,selected)) window.ShowDialog();
+            using (var window=Build(settings,selected)) Application.Run(window);
         }
     }
 }

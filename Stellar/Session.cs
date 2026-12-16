@@ -13,6 +13,7 @@ namespace Stellar {
         public string Label {get;set;}
         public string Target {get;set;}
         public bool SignIn {get;set;}
+        public bool CloseAfterLaunch {get;set;}
     }
     public class Profile {
         public string Name {get;set;}
@@ -37,10 +38,14 @@ namespace Stellar {
 
         public static Session ForUser(string script) {
             return new Session(script,
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Stellar"),
-                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-                Environment.GetFolderPath(Environment.SpecialFolder.Startup),
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+                Path.Combine(Folder(Environment.SpecialFolder.LocalApplicationData), "Stellar"),
+                Folder(Environment.SpecialFolder.DesktopDirectory),
+                Folder(Environment.SpecialFolder.Startup),
+                Folder(Environment.SpecialFolder.UserProfile));
+        }
+
+        static string Folder(Environment.SpecialFolder folder) {
+            return Environment.GetFolderPath(folder,Environment.SpecialFolderOption.DoNotVerify);
         }
 
         internal Session(string script, string state, string desktop, string startup, string home) {
@@ -57,14 +62,25 @@ namespace Stellar {
             if (!condition) throw new InvalidOperationException(message);
         }
 
-        static void Local(string path) {
+        static void LocalSyntax(string path) {
             Require(!String.IsNullOrEmpty(path) && Regex.IsMatch(path, @"^[A-Za-z]:\\") &&
                 path.IndexOf(':',2) < 0 && path.IndexOfAny(Path.GetInvalidPathChars()) < 0 &&
-                path == Path.GetFullPath(path) && new DriveInfo(Path.GetPathRoot(path)).DriveType == DriveType.Fixed,
+                !path.Split('\\').Any(part=>part == ".." || part == "." || part.EndsWith(" ") || part.EndsWith(".")),
+                "Use a canonical local path.");
+        }
+
+        static void Local(string path) {
+            LocalSyntax(path);
+            Require(new DriveInfo(Path.GetPathRoot(path)).DriveType == DriveType.Fixed && path == Path.GetFullPath(path),
                 "Use a canonical path on a local fixed disk.");
-            for (string p = path; p != null; p = Path.GetDirectoryName(p)) {
-                if (!File.Exists(p) && !Directory.Exists(p)) continue;
-                Require((File.GetAttributes(p) & (FileAttributes.ReparsePoint | FileAttributes.Offline)) == 0,
+            string p = Path.GetPathRoot(path);
+            foreach (string part in path.Substring(p.Length).Split('\\')) {
+                p = Path.Combine(p,part);
+                FileAttributes attributes;
+                try { attributes = File.GetAttributes(p); }
+                catch (FileNotFoundException) { break; }
+                catch (DirectoryNotFoundException) { break; }
+                Require((attributes & (FileAttributes.ReparsePoint | FileAttributes.Offline)) == 0,
                     "Links and offline files are out of scope.");
             }
         }
@@ -74,20 +90,25 @@ namespace Stellar {
                 !s.EndsWith(".") && !s.EndsWith(" "), "Use short, distinct names without path characters.");
         }
 
-        internal static void CheckTile(Tile tile) {
+        internal static void CheckTile(Tile tile, bool validateFile = true) {
             Label(tile.Label);
             if (Places.Contains(tile.Target) || Regex.IsMatch(tile.Target ?? "",
                 @"\A(?:steam://rungameid/[0-9]{1,12}|shell:AppsFolder\\[A-Za-z0-9._-]+![A-Za-z0-9._-]+)\z")) {
                 Require(!tile.SignIn, "Places cannot run at sign-in.");
                 return;
             }
-            Local(tile.Target);
+            LocalSyntax(tile.Target);
             string ext = Path.GetExtension(tile.Target).ToLowerInvariant();
-            Require(File.Exists(tile.Target) && (ext == ".exe" || (ext == ".lnk" && !tile.SignIn)),
-                "Choose an existing local application or a manual shortcut. Sign-in requires an executable.");
+            Require(ext == ".exe" || (ext == ".lnk" && !tile.SignIn),
+                "Choose a local application or a manual shortcut. Sign-in requires an executable.");
+            if (validateFile) {
+                Local(tile.Target);
+                Require(File.Exists(tile.Target), "This app moved or is unavailable. Check its local path.");
+            }
         }
 
-        internal Settings Read(string preview = null) {
+        internal Settings Read(string preview = null, bool validateFiles = true) {
+            if (preview == null) Local(config);
             string file = preview ?? (File.Exists(config) ? config : Path.Combine(Path.GetDirectoryName(script),"example.json"));
             Local(file);
             var settings = json.Deserialize<Settings>(File.ReadAllText(file));
@@ -101,7 +122,7 @@ namespace Stellar {
                 var labels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var tile in p.Apps) {
-                    CheckTile(tile);
+                    CheckTile(tile,validateFiles);
                     Require(labels.Add(tile.Label) && targets.Add(tile.Target), "Duplicate app or label.");
                 }
             }
@@ -220,7 +241,7 @@ namespace Stellar {
                         if (item.Kind == "Desktop") {
                             Local(script);
                             string ps = Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe");
-                            SaveLink(temp, ps, "-NoProfile -STA -WindowStyle Hidden -File \"" + script +
+                            SaveLink(temp, ps, "-NoProfile -NonInteractive -STA -WindowStyle Hidden -File \"" + script +
                                 "\" -Action Open -Profile \"" + p.Name + "\"");
                         } else {
                             var tile = p.Apps.Single(t=>t.Label == item.Name);
@@ -278,6 +299,12 @@ namespace Stellar {
             if (String.IsNullOrEmpty(preview)) preview=null;
             Require(preview == null || String.Equals(action,"Open",StringComparison.OrdinalIgnoreCase) ||
                 String.Equals(action,"Plan",StringComparison.OrdinalIgnoreCase), "Preview files only support Open and Plan.");
+            bool open = String.Equals(action,"Open",StringComparison.OrdinalIgnoreCase);
+            if (open) {
+                var view = Read(preview,false);
+                Desktop.Show(view,SelectProfile(view,profile));
+                return report.ToArray();
+            }
             Local(state);
             Local(journal);
             if (String.Equals(action,"Status",StringComparison.OrdinalIgnoreCase)) {
@@ -288,12 +315,7 @@ namespace Stellar {
             if (undo && !File.Exists(journal)) return new [] { "Nothing to undo." };
             if (!undo) {
                 Settings settings = Read(preview);
-                Profile p = String.IsNullOrEmpty(profile) ? settings.Profiles.First() :
-                    settings.Profiles.Single(x=>String.Equals(x.Name,profile,StringComparison.OrdinalIgnoreCase));
-                if (String.Equals(action,"Open",StringComparison.OrdinalIgnoreCase)) {
-                    Desktop.Show(settings,p);
-                    return report.ToArray();
-                }
+                Profile p = SelectProfile(settings,profile);
                 if (String.Equals(action,"Plan",StringComparison.OrdinalIgnoreCase)) {
                     Plan(settings,p,report);
                     report.Add("Preview only. No changes applied.");
@@ -314,6 +336,11 @@ namespace Stellar {
                 using (Lock()) Rollback(report);
             }
             return report.ToArray();
+        }
+
+        static Profile SelectProfile(Settings settings, string profile) {
+            return String.IsNullOrEmpty(profile) ? settings.Profiles.First() :
+                settings.Profiles.Single(x=>String.Equals(x.Name,profile,StringComparison.OrdinalIgnoreCase));
         }
 
         FileStream Lock() {

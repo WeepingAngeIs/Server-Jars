@@ -3,8 +3,10 @@ $ErrorActionPreference = 'Stop'
 $project = Split-Path $PSScriptRoot
 $entry = Join-Path $project 'Stellar.ps1'
 $fixture = Join-Path ([IO.Path]::GetTempPath()) ('Stellar-' + [guid]::NewGuid().ToString('N'))
-$sources = 'Storage.cs','Session.cs','Desktop.cs','tests\Checks.cs' | ForEach-Object { Join-Path $project $_ }
+$sources = 'Storage.cs','Session.cs','Desktop.cs','tests\Checks.cs','tests\LocalChecks.cs' | ForEach-Object { Join-Path $project $_ }
 Add-Type -Path $sources -ReferencedAssemblies System.Windows.Forms,System.Drawing,System.Web.Extensions,Microsoft.CSharp,System.Core,System
+& (Join-Path $PSScriptRoot 'BoundaryChecks.ps1')
+[Stellar.LocalChecks]::Run((Join-Path $fixture 'Local'),$entry)
 [Stellar.Checks]::Run($fixture,$entry)
 $reader = Join-Path $project 'Readiness.ps1'
 $results = foreach ($code in '0xc1900210','C1900208','C1900204','C1900200','C190020E','FFFFFFFF') {

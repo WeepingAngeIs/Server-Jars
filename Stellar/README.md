@@ -4,6 +4,10 @@ A per-user launcher and reversible settings prototype for an existing official W
 
 ## Preview
 
+Double-click **Open.cmd** from a trusted local folder in your existing Windows desktop session. It opens the launcher directly with Windows PowerShell in noninteractive mode. The default is example.json. For a private layout, put Local.json next to Open.cmd in a separate local copy outside the repository. Keep the files on a local disk. This entry point only opens a view. No account, network connection, credential, startup registration or configuration write is needed by Stellar. Close the window or press Escape to exit.
+
+Windows sign-in, locking, elevation, recovery and application authentication remain under their existing controls. A manual click hands the target to the normal Windows shell. Its application, protocol handler or shortcut may have its own sign-in, connectivity or permission requirements. Use trusted local shortcuts. A shortcut can refer to another destination. No automatic logon or password storage is provided.
+
 Use Windows PowerShell 5.1 in an STA session in this folder, as an ordinary user. Keep the reviewed source together in a stable local directory. The launcher compiles the included C# sources in memory using the installed .NET Framework. Respect the computer's execution policy. Start a new session after updating source.
 
 ~~~powershell
@@ -20,7 +24,8 @@ To preview a private JSON file elsewhere, pass its full path via `-PreviewSettin
 - Set Desktop to true to request one desktop shortcut to the selected launcher profile. The example requests this only when explicitly applied.
 - Name up to eight profiles with a six-digit hex Color and up to 24 Apps each. Give each item a Label and a Target. Use distinct labels and targets within a profile.
 - Place tiles accept @Documents, @Desktop, @Music, @Pictures and @Startup. The last opens Windows startup settings for manual review. Changes you make inside Windows settings are outside the rollback record.
-- Local applications accept absolute paths to trusted .exe files or existing .lnk shortcuts. JSON backslashes must be doubled. Manual tiles also support numeric steam://rungameid/ identifiers and shell:AppsFolder identifiers for packaged apps. Validate destinations and shortcut arguments before opening. All profiles are validated together.
+- Local applications accept absolute paths to trusted .exe files or existing .lnk shortcuts. JSON backslashes must be doubled. Manual tiles also support numeric steam://rungameid/ identifiers and shell:AppsFolder identifiers for packaged apps. Open validates syntax, then checks local files only on click. A missing application leaves the other tiles available. Plan and Apply still validate every file.
+- Optional `"CloseAfterLaunch": true` closes the launcher after a successful shell handoff. A failed request leaves it open. Handoff cannot confirm that the application finished loading. This option defaults to false.
 - Add `"SignIn": true` only to individual trusted executables you want to start at logon. No arguments are passed. Check existing startup entries to avoid duplicates. A profile can omit optional apps without uninstalling them.
 - Compress is a list of explicit paths relative to the user profile, for example `"Documents\\Archive\\Sample.txt"`. Only ordinary local NTFS data files under Documents or Downloads with extensions txt, log, csv, json or xml and sizes from 64 KiB to 512 MiB qualify. No directory recursion. Choose closed, inactive files with backups. Avoid synced directories and application-managed data. Savings depend on contents. Keep enough free space for decompression.
 
@@ -50,5 +55,7 @@ For a future upgrade without a USB drive, check [Windows Update eligibility](htt
 For present devices reporting [Code 28](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/cm-prob-failed-install), the local baseline separates no compatible driver (C0000490), other reported status values and unavailable details. A missing or zero status stays unknown. These counts describe the current installation. They cannot establish which devices are in use, whether a target OS has a driver or whether Setup will retain apps. No device names or IDs are returned.
 
 ## Checks
+
+The hosted local-session checks open the launcher with synthetic settings, inspect the first form, switch tabs, capture manual launch requests without executing targets and compare file snapshots. The source guards check for known account, prompt, policy and network APIs. The runner does not simulate an Internet outage or certify external applications. Reported form and tab times exclude compilation, process startup and application load.
 
 The branch workflow uses a standard hosted Windows runner, read-only repository access and synthetic fixtures. It builds the form without displaying it and exercises shortcut creation, file compression and rollback in isolated folders. It does not launch test apps, sign in, restart, install an OS or validate physical hardware.
