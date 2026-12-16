@@ -21,6 +21,8 @@ namespace Stellar {
         readonly Canvas windows=new Canvas {ClipToBounds=true};
         readonly Dictionary<string,Border> frames=new Dictionary<string,Border>();
         readonly DispatcherTimer tick=new DispatcherTimer {Interval=TimeSpan.FromSeconds(2)};
+        readonly Stopwatch activity=Stopwatch.StartNew();
+        bool resting;
         readonly TextBlock clock=Text("",16,true), status=Text("",13,true);
         readonly Border dock=Box("#F9FFF8FE",22,7), start=Box("#FEFFF9FD",22,16);
         readonly Border toast=Box("#FFFFF6FC",14,10);
@@ -111,15 +113,24 @@ namespace Stellar {
             toast.VerticalAlignment=VerticalAlignment.Bottom; toast.Margin=new Thickness(4,4,4,12);
             toast.IsHitTestVisible=false; toast.Visibility=Visibility.Collapsed;
             scene.Children.Add(toast); hide.Tick+=delegate { toast.Visibility=Visibility.Collapsed;hide.Stop(); };
-            tick.Tick+=delegate { Clock(); if(sample!=null && IsShown(Tasks)) sample(); };
+            tick.Tick+=delegate {
+                Clock();
+                if(sample!=null && IsShown(Tasks)) sample();
+                if(!resting && !prefs.Still && !prefs.Continuous && activity.Elapsed.TotalSeconds>=12) {
+                    resting=true;Motion();
+                }
+            };
             Loaded+=delegate { Clock();tick.Start();Motion(); if(prefs.MenuFirst) Menu(true);
                 if(store.Blocked) Notice("Saved layout needs review. Original file left untouched."); };
-            Activated+=delegate {Motion();};
+            Activated+=delegate {activity.Restart();resting=false;Motion();};
+            PreviewMouseMove+=delegate {Wake();};
+            PreviewMouseDown+=delegate {Wake();};
+            PreviewMouseWheel+=delegate {Wake();};
             Deactivated+=delegate {Motion();};
             StateChanged+=delegate {Motion();};
             scene.SizeChanged+=delegate { Motion(); foreach(var f in frames.Values) Fit(f); };
             Closed+=delegate { tick.Stop();hide.Stop();Landscape.Petals(petals,false); };
-            PreviewKeyDown+=(sender,e)=>{if(e.Key==System.Windows.Input.Key.Escape){Menu(false);e.Handled=true;}};
+            PreviewKeyDown+=(sender,e)=>{Wake();if(e.Key==System.Windows.Input.Key.Escape){Menu(false);e.Handled=true;}};
             windows.MouseDown+=delegate {Menu(false);};
             Redraw();
         }
@@ -128,7 +139,11 @@ namespace Stellar {
         void Notice(string message) {
             status.Text=message;toast.Visibility=Visibility.Visible;hide.Stop();hide.Start();
         }
-        void Motion() { Landscape.Petals(petals,IsActive && WindowState!=WindowState.Minimized && !prefs.Still); }
+        void Wake() {
+            activity.Restart();
+            if(resting) {resting=false;Motion();}
+        }
+        void Motion() { Landscape.Petals(petals,IsActive && WindowState!=WindowState.Minimized && !prefs.Still && !resting); }
         internal void Redraw() {
             if(drawn!=prefs.Theme) {drawn=prefs.Theme;sky=Landscape.Sky(drawn);}
             ((Panel)Content).Background=sky;
@@ -395,7 +410,12 @@ namespace Stellar {
             choices.Children.Add(Btn("Edge",prefs.Top?"Top":"Bottom",()=>{prefs.Top=!prefs.Top;Redraw();}));
             choices.Children.Add(Btn("Align",prefs.Left?"Left":"Centered",()=>{prefs.Left=!prefs.Left;Bar();Fill(Options);}));
             choices.Children.Add(Btn("Density",prefs.Compact?"Small icons":"Large icons",()=>{prefs.Compact=!prefs.Compact;Redraw();}));
-            choices.Children.Add(Btn("Petals",prefs.Still?"Petals off":"Petals on",()=>{prefs.Still=!prefs.Still;Motion();Fill(Options);}));
+            choices.Children.Add(Btn("Petals",prefs.Still?"Petals off":prefs.Continuous?"Petals on":"Petals auto",()=>{
+                if(prefs.Still) {prefs.Still=false;prefs.Continuous=true;}
+                else if(prefs.Continuous) prefs.Continuous=false;
+                else prefs.Still=true;
+                resting=false;activity.Restart();Motion();Fill(Options);
+            }));
             body.Children.Add(choices);
             Section(body,"When Stellar opens");
             var group=new WrapPanel();

@@ -150,6 +150,15 @@ $cpuMillis = [math]::Round(($child.TotalProcessorTime-$cpuStart).TotalMillisecon
 $cpuPercent = [math]::Round(100*$cpuMillis/$idle.Elapsed.TotalMilliseconds/[Environment]::ProcessorCount,2)
 $idleMiB = [math]::Round($child.PrivateMemorySize64 / 1MB,1)
 Write-Output "PASS undisturbed 5s desktop sample: $cpuMillis CPU ms, $cpuPercent percent of host, $idleMiB MiB private"
+Start-Sleep -Seconds 10
+$child.Refresh()
+$cpuStart = $child.TotalProcessorTime
+$idle.Restart()
+Start-Sleep -Seconds 5
+$child.Refresh()
+$restMillis = [math]::Round(($child.TotalProcessorTime-$cpuStart).TotalMilliseconds)
+$restPercent = [math]::Round(100*$restMillis/$idle.Elapsed.TotalMilliseconds/[Environment]::ProcessorCount,2)
+Write-Output "PASS later 5s desktop sample: $restMillis CPU ms, $restPercent percent of host"
 if (!$child.CloseMainWindow() -or !$wrapper.WaitForExit(10000) -or $wrapper.ExitCode -ne 0) {
     throw 'Desktop did not exit cleanly.'
 }

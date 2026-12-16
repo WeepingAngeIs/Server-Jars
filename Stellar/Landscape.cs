@@ -154,8 +154,8 @@ namespace Stellar {
                 var sway=new DoubleAnimation(x-24,x+32,TimeSpan.FromSeconds(2+i%4)){
                     AutoReverse=true,RepeatBehavior=RepeatBehavior.Forever,
                     EasingFunction=new SineEase{EasingMode=EasingMode.EaseInOut}};
-                Timeline.SetDesiredFrameRate(fall,software?10:24);
-                Timeline.SetDesiredFrameRate(sway,software?10:24);
+                Timeline.SetDesiredFrameRate(fall,software?10:16);
+                Timeline.SetDesiredFrameRate(sway,software?10:16);
                 offset.BeginAnimation(TranslateTransform.YProperty,fall);
                 offset.BeginAnimation(TranslateTransform.XProperty,sway);
             }
