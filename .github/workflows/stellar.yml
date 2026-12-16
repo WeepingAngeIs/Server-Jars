@@ -26,3 +26,6 @@ jobs:
       - name: Exercise synthetic files and isolated shortcut folders
         shell: powershell
         run: ./Stellar/tests/Run.ps1
+      - name: Measure a fresh local launcher session
+        shell: powershell
+        run: ./Stellar/tests/EntryChecks.ps1

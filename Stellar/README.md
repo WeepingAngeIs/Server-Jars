@@ -56,6 +56,6 @@ For present devices reporting [Code 28](https://learn.microsoft.com/en-us/window
 
 ## Checks
 
-The hosted local-session checks open the launcher with synthetic settings, inspect the first form, switch tabs, capture manual launch requests without executing targets and compare file snapshots. The source guards check for known account, prompt, policy and network APIs. The runner does not simulate an Internet outage or certify external applications. Reported form and tab times exclude compilation, process startup and application load.
+The hosted local-session checks open the launcher with synthetic settings, inspect the first form, switch tabs, capture manual launch requests without executing targets and compare file snapshots. The source guards check for known account, prompt, policy and network APIs. The runner does not simulate an Internet outage or certify external applications. Form and tab timings exclude compilation and process startup. A separate fresh Open.cmd measurement includes shell startup, compilation and polling until the first detected window. Private memory is the hosting shell's private allocation at detection. Neither measure represents game performance.
 
 The branch workflow uses a standard hosted Windows runner, read-only repository access and synthetic fixtures. It builds the form without displaying it and exercises shortcut creation, file compression and rollback in isolated folders. It does not launch test apps, sign in, restart, install an OS or validate physical hardware.
