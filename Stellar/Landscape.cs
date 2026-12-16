@@ -1,6 +1,7 @@
 using System;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Controls;
 using System.Windows.Shapes;
 using System.Windows.Media.Animation;
@@ -52,7 +53,9 @@ namespace Stellar {
             return Picture(g,size);
         }
 
+        static readonly Brush[] backgrounds=new Brush[3];
         internal static Brush Sky(int theme) {
+            if(backgrounds[theme]!=null) return backgrounds[theme];
             string[] high={"#9ACBF6","#ABDFD9","#A79BEA"};
             string[] low={"#FFD8E8","#FFEBD8","#F9CCE3"};
             string[] hills={"#D4BBEF","#9AD4C7","#B7ACED"};
@@ -117,7 +120,14 @@ namespace Stellar {
                 d.Pop();
             }
             g.Freeze();
-            return new DrawingBrush(g){Stretch=Stretch.Fill,ViewboxUnits=BrushMappingMode.Absolute, Viewbox=new Rect(0,0,1280,800)};
+            // Rasterize the static scene once. Moving petals should not repaint hundreds of curves.
+            var visual=new DrawingVisual();
+            using(var dc=visual.RenderOpen()) dc.DrawDrawing(g);
+            var frame=new RenderTargetBitmap(1280,800,96,96,PixelFormats.Pbgra32);
+            frame.Render(visual);frame.Freeze();
+            var brush=new ImageBrush(frame){Stretch=Stretch.Fill};
+            brush.Freeze();
+            return backgrounds[theme]=brush;
         }
 
         internal static void Petals(Canvas layer,bool play) {
@@ -129,7 +139,8 @@ namespace Stellar {
             layer.Children.Clear();
             if(!play || layer.ActualHeight<1) return;
             var r=new Random(42);
-            for(int i=0;i<16;i++) {
+            bool software=RenderCapability.Tier==0;
+            for(int i=0;i<(software?8:16);i++) {
                 var group=new TransformGroup();
                 group.Children.Add(new RotateTransform(i*51));
                 var offset=new TranslateTransform();
@@ -143,8 +154,8 @@ namespace Stellar {
                 var sway=new DoubleAnimation(x-24,x+32,TimeSpan.FromSeconds(2+i%4)){
                     AutoReverse=true,RepeatBehavior=RepeatBehavior.Forever,
                     EasingFunction=new SineEase{EasingMode=EasingMode.EaseInOut}};
-                Timeline.SetDesiredFrameRate(fall,24);
-                Timeline.SetDesiredFrameRate(sway,24);
+                Timeline.SetDesiredFrameRate(fall,software?10:24);
+                Timeline.SetDesiredFrameRate(sway,software?10:24);
                 offset.BeginAnimation(TranslateTransform.YProperty,fall);
                 offset.BeginAnimation(TranslateTransform.XProperty,sway);
             }

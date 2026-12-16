@@ -11,6 +11,7 @@ $layout = Join-Path $stage 'Desktop.layout.json'
 $example = Join-Path $stage 'Desktop.example.json'
 $hash = (Get-FileHash -LiteralPath $example).Hash
 . (Join-Path $stage 'Workspace.Types.ps1')
+Write-Output ("Desktop graphics tier " + ([System.Windows.Media.RenderCapability]::Tier -shr 16))
 function Find-StellarElement($node,$tag) {
     if ($node -is [System.Windows.Controls.Button] -and $node.Tag -ceq $tag -and $node.IsVisible) { return $node }
     $count = [System.Windows.Media.VisualTreeHelper]::GetChildrenCount($node)

@@ -50,6 +50,7 @@ namespace Stellar {
                 BorderBrush=B("#BDFFFFFF"),BorderThickness=new Thickness(1) };
         }
         static void Shadow(UIElement e) {
+            if(RenderCapability.Tier==0)return;
             e.Effect=new DropShadowEffect { Color=B("#58436E").Color, BlurRadius=18,ShadowDepth=4,Opacity=.22 };
         }
         static StackPanel Row() { return new StackPanel {Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center}; }
