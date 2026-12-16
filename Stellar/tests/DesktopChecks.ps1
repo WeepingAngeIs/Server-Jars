@@ -4,7 +4,7 @@ if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Use the isolated hosted job.' }
 $project = Split-Path $PSScriptRoot
 $stage = Join-Path $env:RUNNER_TEMP ('Stellar desktop ' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $stage | Out-Null
-foreach ($item in 'Desktop.cmd','Desktop.ps1','Workspace.Types.ps1','Workspace.cs','Landscape.cs','Layout.cs','Pictures.cs','Desktop.example.json') {
+foreach ($item in 'Desktop.cmd','Desktop.ps1','Workspace.Types.ps1','Workspace.cs','Landscape.cs','Layout.cs','Pictures.cs','Frames.cs','Desktop.example.json') {
     Copy-Item -LiteralPath (Join-Path $project $item) -Destination $stage
 }
 $layout = Join-Path $stage 'Desktop.layout.json'
@@ -204,6 +204,116 @@ $window.Close()
 if (Test-Path -LiteralPath $layout) { throw 'Picture reset failed.' }
 Write-Output 'PASS picture reload, per-tab and global replacement, defaults, unlocked original, missing image fallback and reset'
 
+function Get-StellarFrame([string] $name) {
+    if ($name -in 'start','dock') {
+        return $window.GetType().GetField($name,$flags).GetValue($window)
+    }
+    return $window.GetType().GetField('frames',$flags).GetValue($window)[$name]
+}
+function Assert-StellarFrame([string] $name,[bool] $black,[bool] $flowers) {
+    $window.UpdateLayout()
+    $frame=Get-StellarFrame $name
+    if (!$frame.IsVisible -or (($frame.Background.Color -eq [Windows.Media.Colors]::Black) -ne $black)) {
+        throw "Unexpected frame color or visibility on $name"
+    }
+    if (($frame.Child.Children.Count -eq 2) -ne $flowers) { throw "Unexpected trim on $name" }
+    if (!$flowers) { return }
+    $trim=$frame.Child.Children[1]
+    $bounds=[Windows.Media.VisualTreeHelper]::GetDescendantBounds($trim)
+    if ($trim.IsHitTestVisible -or $trim.Focusable -or $bounds.Left -ge 0 -or
+        $bounds.Right -le $frame.ActualWidth -or $bounds.Bottom -le $frame.ActualHeight -or
+        ($name -ne 'dock' -and $bounds.Top -ge 0)) { throw "Missing overhang or interactive trim on $name" }
+    foreach($node in $trim,$frame.Child,$frame) {
+        if ($node.ClipToBounds -or [Windows.Media.VisualTreeHelper]::GetClip($node)) { throw "Clipped trim on $name" }
+    }
+}
+function Invoke-StellarBorder([string]$name,[string]$title) {
+    $menu=(Get-StellarFrame $name).ContextMenu
+    $item=$menu.Items | Where-Object { $_.Header -ceq $title }
+    if (!$item) { throw "Missing border command $title" }
+    $item.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.MenuItem]::ClickEvent))
+    $window.UpdateLayout()
+}
+function Measure-StellarRender([string]$mode) {
+    $window.UpdateLayout()
+    $w=[int]$window.Content.ActualWidth
+    $h=[int]$window.Content.ActualHeight
+    $bitmap=[Windows.Media.Imaging.RenderTargetBitmap]::new($w,$h,96,96,[Windows.Media.PixelFormats]::Pbgra32)
+    $bitmap.Render($window.Content)
+    $times=foreach ($i in 1..5) {
+        $timer=[Diagnostics.Stopwatch]::StartNew()
+        $bitmap.Render($window.Content)
+        $timer.Stop()
+        $timer.Elapsed.TotalMilliseconds
+    }
+    $median=[math]::Round(($times | Sort-Object)[2],1)
+    Write-Output "PASS $mode $w x $h static WPF full render median of five $median ms"
+}
+
+$window=[Stellar.Workspace]::new($stage)
+$window.PreviewFrame($true)
+$window.Show()
+$window.Dispatcher.Invoke([Action]{},[Windows.Threading.DispatcherPriority]::ApplicationIdle)
+Assert-StellarFrame 'start' $true $true
+Assert-StellarFrame 'dock' $true $true
+Invoke-StellarButton 'Start Personalize'
+Invoke-StellarButton 'Petals'
+Assert-StellarFrame 'Personalize' $true $true
+Measure-StellarRender 'Raised'
+Invoke-StellarButton 'Depth'
+Assert-StellarFrame 'Personalize' $true $true
+Measure-StellarRender 'Flat'
+Invoke-StellarButton 'Flowers'
+Assert-StellarFrame 'Personalize' $true $false
+Measure-StellarRender 'Plain'
+Invoke-StellarButton 'Night switch'
+Assert-StellarFrame 'Personalize' $true $false
+Invoke-StellarButton 'Black'
+Assert-StellarFrame 'dock' $false $false
+Invoke-StellarButton 'Depth'
+Invoke-StellarButton 'Dark'
+Invoke-StellarButton 'Black'
+Invoke-StellarButton 'Explorer'
+Invoke-StellarButton 'Task Manager'
+Invoke-StellarButton 'Open Documents'
+foreach ($panel in 'Explorer','Task Manager','App','Personalize','dock') {
+    Assert-StellarFrame $panel $true $true
+}
+Invoke-StellarBorder 'Explorer' 'Theme border'
+Assert-StellarFrame 'Explorer' $false $true
+Assert-StellarFrame 'Task Manager' $true $true
+Invoke-StellarBorder 'dock' 'Theme border'
+Assert-StellarFrame 'dock' $false $true
+Invoke-StellarBorder 'dock' 'Match all borders'
+Assert-StellarFrame 'dock' $true $true
+Invoke-StellarButton 'Start'
+Assert-StellarFrame 'start' $true $true
+$window.Width=780
+$window.Height=555
+Test-StellarPaint
+Assert-StellarFrame 'start' $true $true
+Assert-StellarFrame 'Explorer' $false $true
+if (Test-Path -LiteralPath $layout) {throw 'Frame preferences auto-saved.'}
+Invoke-StellarBorder 'start' 'Save layout'
+$saved=Get-Content -LiteralPath $layout -Raw | ConvertFrom-Json
+if (!$saved.Night -or !$saved.Flowers -or !$saved.Raised -or !$saved.BlackBorders -or
+    $saved.Borders.Explorer -ne $false) { throw 'Frame choices missing after save.' }
+$window.Close()
+$window=[Stellar.Workspace]::new($stage)
+$window.Show()
+Invoke-StellarButton 'Explorer'
+Assert-StellarFrame 'Explorer' $false $true
+Invoke-StellarBorder 'Explorer' 'Black border'
+Assert-StellarFrame 'Explorer' $true $true
+Invoke-StellarButton 'Personalize'
+Invoke-StellarButton 'Reset'
+Invoke-StellarButton 'Reset'
+Assert-StellarFrame 'Explorer' $false $false
+Assert-StellarFrame 'dock' $false $false
+$window.Close()
+if (Test-Path -LiteralPath $layout) {throw 'Frame reset failed.'}
+Write-Output 'PASS overhanging noninteractive trim, compact size, night switch, black and themed overrides, save, reopen and reset'
+
 $other='{"Format":"unrelated"}'
 Set-Content -LiteralPath $layout -Value $other -NoNewline -Encoding ASCII
 $window=[Stellar.Workspace]::new($stage)
@@ -261,7 +371,7 @@ if (!$child.CloseMainWindow() -or !$wrapper.WaitForExit(10000) -or $wrapper.Exit
     throw 'Desktop did not exit cleanly.'
 }
 
-if ((Get-FileHash -LiteralPath $example).Hash -ne $hash -or (Get-ChildItem -LiteralPath $stage -Force).Count -ne 8) {
+if ((Get-FileHash -LiteralPath $example).Hash -ne $hash -or (Get-ChildItem -LiteralPath $stage -Force).Count -ne 9) {
     throw 'Unexpected changes after clean desktop exit.'
 }
 Write-Output "PASS fresh Desktop.cmd to detected window $($watch.ElapsedMilliseconds) ms, shell private memory $privateMiB MiB, clean exit"

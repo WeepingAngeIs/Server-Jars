@@ -23,19 +23,16 @@ namespace Stellar {
         readonly DispatcherTimer tick=new DispatcherTimer {Interval=TimeSpan.FromSeconds(2)};
         readonly Stopwatch activity=Stopwatch.StartNew();
         bool resting;
-        readonly TextBlock clock=Text("",16,true), status=Text("",13,true);
-        readonly Border dock=Box("#F9FFF8FE",22,7), start=Box("#FEFFF9FD",22,16);
+        readonly TextBlock clock,status;
+        readonly Border dock=new WindowFrame {CornerRadius=new CornerRadius(22)}, start=new WindowFrame {CornerRadius=new CornerRadius(22)};
         readonly Border toast=Box("#FFFFF6FC",14,10);
         readonly DispatcherTimer hide=new DispatcherTimer {Interval=TimeSpan.FromSeconds(3)};
         static string[] accents={"#DF5286","#258E87","#8862C4"};
         static string[] washes={"#FFDAE9","#C7F2E6","#E9DCFF"};
         static string[] hues={"#F28DB8","#7CA1E1","#A48ADE","#49ACAB","#EE9667","#D27DBE"};
         internal const string Files="Explorer", Tasks="Task Manager", Options="Personalize";
-        const string ink="#473751";
         int front=1;
         bool confirm;
-        string Accent {get{return accents[prefs.Theme];}}
-        string Wash {get{return washes[prefs.Theme];}}
         Brush sky;
         int drawn=-1;
         Action sample;
@@ -43,7 +40,7 @@ namespace Stellar {
         bool listMode;
         readonly string[] themes={"Sakura","Mint tea","Lilac"};
         static SolidColorBrush B(string color) { return Landscape.B(color); }
-        static TextBlock Text(string value,double size=14,bool bold=false) {
+        TextBlock Text(string value,double size=14,bool bold=false) {
             return new TextBlock { Text=value,FontSize=size,Foreground=B(ink),VerticalAlignment=VerticalAlignment.Center,
                 FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal, TextTrimming=TextTrimming.CharacterEllipsis };
         }
@@ -56,15 +53,19 @@ namespace Stellar {
             e.Effect=new DropShadowEffect { Color=B("#58436E").Color, BlurRadius=18,ShadowDepth=4,Opacity=.22 };
         }
         static StackPanel Row() { return new StackPanel {Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center}; }
-        static Button Btn(string name,object content,Action action,bool selected=false) {
+        Button Btn(string name,object content,Action action,bool selected=false) {
             var b=new Button { Content=content, Tag=name,Cursor=Cursors.Hand,Margin=new Thickness(3),
                 Foreground=B(ink),FontSize=13,FontWeight=FontWeights.SemiBold,MinHeight=33,MinWidth=34,
-                Background=B(selected?"#FFDEE9":"#80FFFFFF"),Padding=new Thickness(10,5,10,5),
+                Background=B(selected?Selection:Night?"#C03C304C":"#80FFFFFF"),Padding=new Thickness(10,5,10,5),
                 HorizontalContentAlignment=HorizontalAlignment.Center };
             var border=new FrameworkElementFactory(typeof(Border));
             border.SetValue(Border.BackgroundProperty,new TemplateBindingExtension(Control.BackgroundProperty));
             border.SetValue(Border.CornerRadiusProperty,new CornerRadius(12));
             border.SetValue(Border.PaddingProperty,new TemplateBindingExtension(Control.PaddingProperty));
+            if(Depth && !name.StartsWith("Open ")) {
+                border.SetValue(Border.BorderThicknessProperty,new Thickness(0,1,0,1));
+                border.SetValue(Border.BorderBrushProperty,new LinearGradientBrush(B(Night?"#584060":"#FFFFFF").Color,B(Night?"#291930":"#40BE588B").Color,90));
+            }
             var presenter=new FrameworkElementFactory(typeof(ContentPresenter));
             presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty,HorizontalAlignment.Center);
             presenter.SetValue(FrameworkElement.VerticalAlignmentProperty,VerticalAlignment.Center);
@@ -72,7 +73,7 @@ namespace Stellar {
             var template=new ControlTemplate(typeof(Button)){VisualTree=border};
             foreach(var prop in new[]{UIElement.IsMouseOverProperty,UIElement.IsKeyboardFocusedProperty}) {
                 var trigger=new Trigger {Property=prop,Value=true};
-                trigger.Setters.Add(new Setter(Control.BackgroundProperty,B("#FFCAE0")));
+                trigger.Setters.Add(new Setter(Control.BackgroundProperty,B(Night?"#814E78":"#FFCAE0")));
                 template.Triggers.Add(trigger);
             }
             b.Template=template;
@@ -80,7 +81,7 @@ namespace Stellar {
             System.Windows.Automation.AutomationProperties.SetName(b,name);
             return b;
         }
-        static TextBlock Glyph(string value,double size=19) {
+        TextBlock Glyph(string value,double size=19) {
             var t=Text(value,size); t.FontFamily=new FontFamily("Segoe MDL2 Assets"); return t;
         }
         static ScrollViewer Scroll(UIElement body) {
@@ -91,6 +92,7 @@ namespace Stellar {
         public Workspace(string directory) {
             store=new LayoutFile(directory);
             prefs=store.Read();
+            clock=Text("",16,true);status=Text("",13,true);
             active=store.Spaces.Single(p=>p.Name==prefs.First);
             Title="Stellar Desktop";
             WindowStartupLocation=WindowStartupLocation.CenterScreen;
@@ -106,7 +108,7 @@ namespace Stellar {
             scene.Children.Add(petals); scene.Children.Add(icons);
             scene.Children.Add(windows);
             start.HorizontalAlignment=HorizontalAlignment.Left;
-            start.Width=365; start.MaxHeight=520; start.Margin=new Thickness(20,4,20,4);
+            start.Width=365; start.Margin=new Thickness(20,4,20,4);
             Shadow(start); start.Visibility=Visibility.Collapsed;
             scene.Children.Add(start);
             toast.Child=status; toast.HorizontalAlignment=HorizontalAlignment.Center;
@@ -120,7 +122,7 @@ namespace Stellar {
                     resting=true;Motion();
                 }
             };
-            Loaded+=delegate { Clock();tick.Start();Motion(); if(prefs.MenuFirst) Menu(true);
+            Loaded+=delegate { Clock();tick.Start();Motion(); if(prefs.MenuFirst || previewStart) Menu(true);
                 if(store.Blocked) Notice("Saved layout needs review. Original file left untouched."); };
             Activated+=delegate {activity.Restart();resting=false;Motion();};
             PreviewMouseMove+=delegate {Wake();};
@@ -145,23 +147,34 @@ namespace Stellar {
         }
         void Motion() { Landscape.Petals(petals,IsActive && WindowState!=WindowState.Minimized && !prefs.Still && !resting); }
         internal void Redraw() {
-            if(drawn!=prefs.Theme) {drawn=prefs.Theme;sky=Landscape.Sky(drawn);}
+            int sceneStyle=prefs.Theme+(Night?3:0)+(Depth?6:0);
+            if(drawn!=sceneStyle) {drawn=sceneStyle;sky=Landscape.Sky(prefs.Theme,Night,Depth);}
             ((Panel)Content).Background=sky;
+            dock.Margin=prefs.Flowers?new Thickness(23,16,23,16):new Thickness(14,10,14,10);
+            start.Margin=prefs.Flowers?new Thickness(44,40,32,38):new Thickness(20,4,20,4);
+            clock.Foreground=status.Foreground=B(ink);toast.Background=B(Surface);
+            toast.BorderBrush=B(Wash);
             DockPanel.SetDock(dock,prefs.Top?Dock.Top:Dock.Bottom);
             start.VerticalAlignment=prefs.Top?VerticalAlignment.Top:VerticalAlignment.Bottom;
-            var header=Box("#EFFFFFFF",18,3);
+            var header=Box(Frost,18,3);
+            header.ContextMenu=BorderMenu("Toolbar");
+            header.BorderBrush=B(IsBlack("Toolbar")?"#000000":Night?"#594264":"#F9FFFFFF");
+            header.BorderThickness=new Thickness(IsBlack("Toolbar")?3:1);
             header.HorizontalAlignment=HorizontalAlignment.Left;header.VerticalAlignment=VerticalAlignment.Top;
             header.Margin=new Thickness(24,14,0,0);
             var row=Row();
             row.Children.Add(Landscape.Flower(30,Accent));
             row.Children.Add(Btn("Spaces",active.Name+"   \u2304",()=>Menu(true)));
             row.Children.Add(Btn("Arrange","Arrange",()=>Open(Options)));
+            var night=Btn("Night switch",Glyph(Night?"\uE706":"\uE708",16),()=>{prefs.Night=!Night;Redraw();});
+            night.ToolTip=Night?"Use light mode":"Use dark mode";
+            row.Children.Add(night);
             header.Child=row;
             if(scene.Children.Count>5) scene.Children.RemoveAt(2);
             scene.Children.Insert(2,header);
             DrawGrid();Bar();Motion();
-            foreach(string key in frames.Keys.ToArray()) Fill(key);
-            if(start.IsVisible) Menu(true);
+            foreach(string key in frames.Keys.ToArray()) { Fill(key);Fit(frames[key]); }
+            if(start.Visibility==Visibility.Visible) Menu(true);
         }
         string Key(string label){return active.Name+"|"+label;}
         internal void MoveIcon(string label,int cell) {
@@ -209,7 +222,8 @@ namespace Stellar {
                 if(app==null) continue;
                 var stack=new StackPanel {HorizontalAlignment=HorizontalAlignment.Center};
                 var badge=Badge(app,prefs.Compact?34:46); Shadow(badge); stack.Children.Add(badge);
-                var caption=Box("#EFFFFFFF",10,3);
+                var caption=Box(Frost,10,3);
+                if(Night)caption.BorderBrush=B("#665175");
                 caption.Margin=new Thickness(0,6,0,0);
                 var label=Text(app.Label,12,true); label.Margin=new Thickness(4,0,4,0);
                 caption.Child=label;stack.Children.Add(caption);
@@ -275,7 +289,7 @@ namespace Stellar {
                 var restore=Btn("App window",Glyph("\uE8A7"),()=>Toggle("App"),IsShown("App"));
                 restore.ToolTip="Preview window";row.Children.Add(restore);
             }
-            bar.Children.Add(row);dock.Child=bar;
+            bar.Children.Add(row);Frame(dock,"Taskbar",bar);
         }
         internal void Choose(Space space) {
             active=space;Menu(false);ClosePanel("App");currentFolder="Home";Redraw();
@@ -310,10 +324,11 @@ namespace Stellar {
                 line.Children.Add(open);panel.Children.Add(line);
             }
             var picture=ImageFor("Start");
-            start.Width=picture!=null && Portrait(PhotoStyle("Start"))?690:365;
-            panel.Margin=new Thickness(6,4,6,4);
-            start.Padding=new Thickness(9);
-            start.Child=Decorate("Start",Scroll(panel),picture);
+            start.Width=picture!=null && Portrait(PhotoStyle("Start"))?(prefs.Flowers?662:690):365;
+            panel.Margin=new Thickness(prefs.Flowers?12:6,4,6,4);
+            var scroll=Scroll(panel);
+            scroll.MaxHeight=502;
+            Frame(start,"Start",Decorate("Start",scroll,picture));
         }
 
         internal bool IsShown(string key){return frames.ContainsKey(key)&&frames[key].Visibility==Visibility.Visible;}
@@ -332,18 +347,20 @@ namespace Stellar {
             Bar(); RefreshTasks();
         }
         void Fit(Border f) {
-            f.Width=Math.Min((double)f.Tag,Math.Max(300,windows.ActualWidth-20));
-            f.Height=Math.Min(474,Math.Max(240,windows.ActualHeight-16));
-            Canvas.SetLeft(f,Math.Max(0,Math.Min(Canvas.GetLeft(f),windows.ActualWidth-f.Width)));
-            Canvas.SetTop(f,Math.Max(0,Math.Min(Canvas.GetTop(f),windows.ActualHeight-f.Height)));
+            double pad=prefs.Flowers?37:0;
+            f.Width=Math.Min((double)f.Tag,Math.Max(300,windows.ActualWidth-Math.Max(20,pad*2)));
+            f.Height=Math.Min(f==GetOptions()?524:474,Math.Max(240,windows.ActualHeight-Math.Max(16,pad*2)));
+            Canvas.SetLeft(f,Math.Max(pad,Math.Min(Canvas.GetLeft(f),windows.ActualWidth-f.Width-pad)));
+            Canvas.SetTop(f,Math.Max(pad,Math.Min(Canvas.GetTop(f),windows.ActualHeight-f.Height-pad)));
         }
         DeskItem preview;
+        Border GetOptions() { Border result;frames.TryGetValue(Options,out result);return result; }
         void Preview(DeskItem item){preview=item;Open("App");}
         internal void Open(string name) {
             Menu(false);
             Border f;
             if(!frames.TryGetValue(name,out f)){
-                f=Box("#FFFFF9FE",21,9);Shadow(f);f.Tag=name==Files?682.0:name==Options?526.0:558.0;
+                f=new WindowFrame {CornerRadius=new CornerRadius(21)};f.Tag=name==Files?682.0:name==Options?526.0:558.0;
                 Canvas.SetLeft(f,Math.Max(10,(windows.ActualWidth-(double)f.Tag)/2+frames.Count*18));
                 Canvas.SetTop(f,Math.Max(8,(windows.ActualHeight-474)/2+frames.Count*13));
                 windows.Children.Add(f);frames[name]=f;Fit(f);
@@ -366,6 +383,8 @@ namespace Stellar {
             }
             var page=new DockPanel();
             var title=Box(Wash,14,2);
+            if(Night)title.BorderBrush=B("#54405D");
+            if(prefs.Flowers)title.Padding=new Thickness(17,3,17,2);
             var line=new DockPanel();
             var actions=Row();
             actions.Children.Add(PictureButton(name));
@@ -401,7 +420,8 @@ namespace Stellar {
             }
             var decorated=Decorate(name,Scroll(body),picture);
             if(picture!=null) decorated.Margin=new Thickness(0,7,0,0);
-            page.Children.Add(decorated);f.Child=page;
+            page.Children.Add(decorated);
+            Frame(f,name=="App"?PictureKey(name):name,page);
         }
 
         void Section(Panel parent,string name) {
@@ -414,13 +434,14 @@ namespace Stellar {
                 var face=Row();face.Children.Add(Landscape.Flower(21,accents[i]));
                 face.Children.Add(Text("  "+themes[i],13,true));
                 var b=Btn("Theme "+themes[i],face,()=>{prefs.Theme=index;Redraw();});
-                b.Background=B(i==prefs.Theme?washes[i]:"#FFF2F7");
+                b.Background=B(i==prefs.Theme?Wash:Night?"#382D48":"#FFF2F7");
                 group.Children.Add(b);
             }
             body.Children.Add(group);
         }
 
         void Customize(Panel body) {
+            Appearance(body);
             Section(body,"Garden theme");Themes(body);
             Section(body,"Taskbar and desktop");
             var choices=new WrapPanel();
@@ -474,7 +495,8 @@ namespace Stellar {
             }
             body.Children.Add(tabs);
             var split=new DockPanel {Margin=new Thickness(0,12,0,0)};
-            var side=Box("#9CFFF0F6",13,6);side.Width=145;side.Margin=new Thickness(0,0,12,0);
+            var side=Box(Night?"#BB201729":"#9CFFF0F6",13,6);side.Width=145;side.Margin=new Thickness(0,0,12,0);
+            if(Night)side.BorderBrush=B("#725474");
             var nav=new StackPanel();Section(nav,"Spaces");
             foreach(var s in store.Spaces){
                 var space=s;
@@ -503,7 +525,7 @@ namespace Stellar {
                 for(int i=0;i<3;i++){
                     int index=i;
                     var tile=Box(washes[i],12,0);
-                    tile.Width=76;tile.Height=48;tile.Background=Landscape.Sky(i);
+                    tile.Width=76;tile.Height=48;tile.Background=Landscape.Sky(i,Night,Depth);
                     contents.Children.Add(FolderTile(themes[i],tile,()=>{prefs.Theme=index;Redraw();}));
                 }
             }
@@ -527,7 +549,7 @@ namespace Stellar {
             var label=Text(name,13,true);label.Margin=new Thickness(5,5,5,4);
             label.MaxWidth=listMode?274:106;label.HorizontalAlignment=HorizontalAlignment.Center;
             stack.Children.Add(label);
-            var b=Btn("Item "+name,stack,click);b.ToolTip=name;b.Background=B("#78FFF1F8");return b;
+            var b=Btn("Item "+name,stack,click);b.ToolTip=name;b.Background=B(Night?"#BE40304E":"#AAFFF1F8");return b;
         }
 
         void RefreshTasks() { if(frames.ContainsKey(Tasks)) Fill(Tasks); }
@@ -550,6 +572,7 @@ namespace Stellar {
             var lines=new List<System.Windows.Shapes.Polyline>();
             foreach(TextBlock number in new[]{cpu,memory}) {
                 var card=Box("#A8"+Wash.Substring(1),14,12);card.Margin=new Thickness(3);
+                if(Night)card.BorderBrush=B("#6D536E");
                 var stack=new StackPanel();
                 var heading=Row();heading.Children.Add(Landscape.Flower(16,Accent));
                 heading.Children.Add(Text(number==cpu?"  CPU share":"  Private memory",13,true));

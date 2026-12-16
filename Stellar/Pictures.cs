@@ -69,7 +69,7 @@ namespace Stellar {
             var shared=prefs.Pictures[Shared];
             prefs.Pictures.Clear();
             prefs.Pictures[Shared]=shared;
-            Loaded+=delegate {Open(Files);};
+            Loaded+=delegate {if(!previewStart)Open(Files);};
         }
         internal bool SetPicture(string scope,string file) {
             try {
@@ -104,15 +104,10 @@ namespace Stellar {
         }
 
         ContextMenu PictureMenu(string window) {
-            var menu=new ContextMenu { Background=B("#FFF8FD"),Foreground=B(ink),BorderBrush=B(Wash),
-                FontFamily=FontFamily,FontSize=14, Padding=new Thickness(5), MinWidth=226 };
+            var menu=PopupMenu();
             string key=PictureKey(window);
             var p=PhotoStyle(window);
-            Action<string,Action,bool> add=(title,action,on)=>{
-                var item=new MenuItem { Header=title,Padding=new Thickness(8,5,10,5),IsChecked=on };
-                item.Click+=delegate {menu.IsOpen=false;action();};
-                menu.Items.Add(item);
-            };
+            Action<string,Action,bool> add=(title,action,on)=>Entry(menu,title,action,on);
             add("Choose image...",()=>BrowsePicture(key),false);
             if(window==Files) {
                 string tab="Explorer|"+currentFolder;
@@ -157,7 +152,7 @@ namespace Stellar {
                 Stretch=p.Mode=="Fill"?Stretch.UniformToFill:Stretch.Uniform,
                 AlignmentY=p.Mode=="Fill"?AlignmentY.Top:AlignmentY.Center,
                 AlignmentX=portrait?(left?AlignmentX.Left:AlignmentX.Right):AlignmentX.Center,
-                Opacity=Math.Max(.1,Math.Min(1,p.Strength/100.0))
+                Opacity=Math.Max(.1,Math.Min(1,p.Strength/100.0))*(Night?.69:1)
             };
             var paper=Box(Wash,15,0);
             var art=Box("#00FFFFFF",15,0);
@@ -167,10 +162,10 @@ namespace Stellar {
             if(portrait) {
                 var shade=new LinearGradientBrush();
                 shade.StartPoint=new Point(left?1:0,.5);shade.EndPoint=new Point(left?0:1,.5);
-                shade.GradientStops.Add(new GradientStop(B("#FFFFFAFE").Color,0));
-                shade.GradientStops.Add(new GradientStop(B("#FFF6EDF9").Color,.45));
-                shade.GradientStops.Add(new GradientStop(B("#E1F7EEFD").Color,.55));
-                shade.GradientStops.Add(new GradientStop(B("#00FBEFFF").Color,.71));
+                shade.GradientStops.Add(new GradientStop(B(Night?"#FF20192D":"#FFFFFAFE").Color,0));
+                shade.GradientStops.Add(new GradientStop(B(Night?"#FF31243D":"#FFF6EDF9").Color,.45));
+                shade.GradientStops.Add(new GradientStop(B(Night?"#E12F1D39":"#E1F7EEFD").Color,.55));
+                shade.GradientStops.Add(new GradientStop(B(Night?"#00271D35":"#00FBEFFF").Color,.71));
                 haze.Background=shade;
                 Action adjust=delegate {
                     if(layer.ActualWidth<=0)return;
@@ -185,7 +180,7 @@ namespace Stellar {
                 };
                 layer.SizeChanged+=delegate {adjust();};
             } else {
-                haze.Background=B("#A2FFFAFF");
+                haze.Background=B(Night?"#B21D122F":"#A2FFFAFF");
             }
             layer.Children.Insert(0,paper);layer.Children.Insert(1,art);layer.Children.Insert(2,haze);
             layer.Children.Add(body);

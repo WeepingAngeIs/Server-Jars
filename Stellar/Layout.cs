@@ -14,6 +14,11 @@ namespace Stellar {
         public int Strength {get;set;}
     }
     public sealed class Layout {
+        public bool Night {get;set;}
+        public bool BlackBorders {get;set;}
+        public bool Flowers {get;set;}
+        public bool Raised {get;set;}
+        public Dictionary<string,bool> Borders {get;set;}
         public Dictionary<string,Backdrop> Pictures {get;set;}
         public string Format {get;set;}
         public int Theme {get;set;}
@@ -60,6 +65,7 @@ namespace Stellar {
 
         internal Layout Defaults() {
             var d=new Layout { Format=Format, First=Spaces[0].Name, Pictures=new Dictionary<string,Backdrop>(),
+                Borders=new Dictionary<string,bool>(),
                 Cells=new Dictionary<string,int>(),Pins=new Dictionary<string,List<string>>() };
             foreach(var s in Spaces) {
                 d.Pins.Add(s.Name,s.Apps.Take(3).Select(a=>a.Label).ToList());
@@ -75,6 +81,7 @@ namespace Stellar {
                 Ordinary(file);
                 string raw=File.ReadAllText(file);
                 Layout x=json.Deserialize<Layout>(raw);
+                if(x.Borders==null) x.Borders=new Dictionary<string,bool>();
                 if(x.Pictures==null) x.Pictures=new Dictionary<string,Backdrop>();
                 if(x.Format!=Format || x.Theme<0 || x.Theme>2 || x.Pins==null || x.Cells==null ||
                    !d.Pins.ContainsKey(x.First) || d.Cells.Count!=x.Cells.Count || d.Pins.Count!=x.Pins.Count)

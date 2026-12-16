@@ -13,6 +13,15 @@ Open **Desktop.cmd** in a local, writable copy of this folder. It starts a regul
 
 The sample catalog is Desktop.example.json. For a personal copy outside the repository, use Desktop.local.json with the same profile names and label structure. Up to eight spaces and 24 items per space are supported. No app paths, arguments or secrets are needed. Keep the catalog and saved layout private.
 
+### Flowers and night mode
+
+Use **Arrange → Appearance**. The moon or sun on the desktop also switches the whole Stellar preview between light and dark. Dark mode dims pictures and the garden without editing the files. The colors of Windows and other apps stay unchanged.
+
+- **Black borders** applies to every Stellar frame and clears individual border choices. Right-click a frame, the taskbar or the top toolbar for **Black border**, **Theme border** or **Match all borders**. Each app card has its own override within its space.
+- **Flowers** adds a decorative edge around Start, Explorer, Task Manager, Personalize, app previews and the taskbar. **Raised** adds shading, satin highlights, pearls and a detailed canopy. Turning on Raised enables Flowers. Turn off Raised for flat flowers, or turn off Flowers for plain frames. Petal motion has a separate control.
+- The ornaments sit outside the panel and ignore pointer input. Drag windows by the title strip as usual. All of these options follow **Save layout** and **Reset layout**.
+- For a temporary raised preview, pass `-PreviewFlowers` or `-PreviewNight` to Desktop.ps1. Both start with the Start menu open. The night preview also selects dark mode and black frames. Either works with `-PreviewPicture`. Close without saving to discard the preview choices.
+
 ### Picture backgrounds
 
 Use **Picture → Choose image** in Start, Explorer, Task Manager, Personalize or any app preview. App pictures belong to the selected space and app. In Explorer, **Only Home**, **Only Apps** or **Only Wallpapers** assigns a separate picture to that tab. **Use on all Explorer tabs** replaces the tab choices. **Use on all menus** replaces all individual choices with one shared picture. Both changes stay in memory until you save.
