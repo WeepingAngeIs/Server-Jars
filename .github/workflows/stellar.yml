@@ -30,5 +30,7 @@ jobs:
         shell: powershell
         run: ./Stellar/tests/EntryChecks.ps1
       - name: Exercise the desktop and verify its real entry point
+        env:
+          STELLAR_REVIEW: synthetic
         shell: powershell
         run: ./Stellar/tests/DesktopChecks.ps1

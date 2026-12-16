@@ -26,7 +26,7 @@ function Invoke-StellarButton([string] $tag) {
     $button.RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.Button]::ClickEvent))
     $window.UpdateLayout()
 }
-function Test-StellarPaint {
+function Test-StellarPaint([string] $scene) {
     $window.UpdateLayout()
     $width=[int]$window.Content.ActualWidth
     $height=[int]$window.Content.ActualHeight
@@ -40,22 +40,42 @@ function Test-StellarPaint {
     }
     if ($palette.Count -lt 100) { throw 'Rendered workspace appears empty.' }
     Write-Output "PASS rendered $width x $height with $($palette.Count) sampled colors"
+    # Synthetic WPF content only, never the screen or a user profile.
+    if ($scene -and $env:STELLAR_REVIEW -eq 'synthetic' -and
+        !(Test-Path -LiteralPath (Join-Path $stage 'Desktop.local.json')) -and
+        (Get-FileHash -LiteralPath $example).Hash -eq $hash) {
+        $encoder=[Windows.Media.Imaging.JpegBitmapEncoder]::new()
+        $encoder.QualityLevel=83
+        $encoder.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bitmap))
+        $stream=[IO.MemoryStream]::new()
+        $encoder.Save($stream)
+        $encoded=[Convert]::ToBase64String($stream.ToArray())
+        $stream.Dispose()
+        Write-Output "##[group]Stellar synthetic render $scene"
+        for($i=0;$i -lt $encoded.Length;$i+=4096) {
+            Write-Output ("RENDER_" + $scene + " " + $encoded.Substring($i,[Math]::Min(4096,$encoded.Length-$i)))
+        }
+        Write-Output '##[endgroup]'
+    }
 }
 
 $window=[Stellar.Workspace]::new($stage)
 $window.Show()
 $window.Dispatcher.Invoke([Action]{},[Windows.Threading.DispatcherPriority]::ApplicationIdle)
-Test-StellarPaint
+Test-StellarPaint 'Garden'
 Invoke-StellarButton 'Start'
+Test-StellarPaint 'Start'
 Invoke-StellarButton 'Pin Documents'
 Invoke-StellarButton 'Space Play'
 Invoke-StellarButton 'Explorer'
+Test-StellarPaint 'Explorer'
 Invoke-StellarButton 'Folder Wallpapers'
 Invoke-StellarButton 'Item Lilac'
 Invoke-StellarButton 'View'
 Invoke-StellarButton 'Folder Apps'
 Invoke-StellarButton 'Item Playroom'
 Invoke-StellarButton 'Task Manager'
+Test-StellarPaint 'Tasks'
 Invoke-StellarButton 'Manage Explorer'
 Invoke-StellarButton 'Manage Explorer'
 Invoke-StellarButton 'End preview App'
