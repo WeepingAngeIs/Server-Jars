@@ -118,7 +118,7 @@ namespace Stellar {
             StateChanged+=delegate {Motion();};
             scene.SizeChanged+=delegate { Motion(); foreach(var f in frames.Values) Fit(f); };
             Closed+=delegate { tick.Stop();hide.Stop();Landscape.Petals(petals,false); };
-            PreviewKeyDown+=(sender,e)=>{if(e.Key==Key.Escape){Menu(false);e.Handled=true;}};
+            PreviewKeyDown+=(sender,e)=>{if(e.Key==System.Windows.Input.Key.Escape){Menu(false);e.Handled=true;}};
             windows.MouseDown+=delegate {Menu(false);};
             Redraw();
         }
