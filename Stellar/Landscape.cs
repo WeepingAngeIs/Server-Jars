@@ -122,15 +122,20 @@ namespace Stellar {
 
         internal static void Petals(Canvas layer,bool play) {
             foreach(UIElement e in layer.Children) {
-                e.BeginAnimation(Canvas.TopProperty,null);
-                e.BeginAnimation(Canvas.LeftProperty,null);
+                var translation=(TranslateTransform)((TransformGroup)e.RenderTransform).Children[1];
+                translation.BeginAnimation(TranslateTransform.YProperty,null);
+                translation.BeginAnimation(TranslateTransform.XProperty,null);
             }
             layer.Children.Clear();
             if(!play || layer.ActualHeight<1) return;
             var r=new Random(42);
             for(int i=0;i<16;i++) {
+                var group=new TransformGroup();
+                group.Children.Add(new RotateTransform(i*51));
+                var offset=new TranslateTransform();
+                group.Children.Add(offset);
                 var e=new Ellipse {Width=8+i%6,Height=5+i%4,Fill=B(i%2==0?"#FFDBE8":"#FFF8FA"),
-                    Opacity=.82,RenderTransform=new RotateTransform(i*51)};
+                    Opacity=.82,RenderTransform=group};
                 layer.Children.Add(e);
                 double x=r.NextDouble()*layer.ActualWidth;
                 var fall=new DoubleAnimation(-18,layer.ActualHeight+18,TimeSpan.FromSeconds(10+i%7)){
@@ -140,8 +145,8 @@ namespace Stellar {
                     EasingFunction=new SineEase{EasingMode=EasingMode.EaseInOut}};
                 Timeline.SetDesiredFrameRate(fall,24);
                 Timeline.SetDesiredFrameRate(sway,24);
-                e.BeginAnimation(Canvas.TopProperty,fall);
-                e.BeginAnimation(Canvas.LeftProperty,sway);
+                offset.BeginAnimation(TranslateTransform.YProperty,fall);
+                offset.BeginAnimation(TranslateTransform.XProperty,sway);
             }
         }
     }
