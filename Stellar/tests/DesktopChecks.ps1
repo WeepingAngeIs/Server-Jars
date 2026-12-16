@@ -4,7 +4,7 @@ if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Use the isolated hosted job.' }
 $project = Split-Path $PSScriptRoot
 $stage = Join-Path $env:RUNNER_TEMP ('Stellar desktop ' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $stage | Out-Null
-foreach ($item in 'Desktop.cmd','Desktop.ps1','Workspace.Types.ps1','Workspace.cs','Landscape.cs','Layout.cs','Desktop.example.json') {
+foreach ($item in 'Desktop.cmd','Desktop.ps1','Workspace.Types.ps1','Workspace.cs','Landscape.cs','Layout.cs','Pictures.cs','Desktop.example.json') {
     Copy-Item -LiteralPath (Join-Path $project $item) -Destination $stage
 }
 $layout = Join-Path $stage 'Desktop.layout.json'
@@ -106,6 +106,104 @@ $window.Close()
 if (Test-Path -LiteralPath $layout) {throw 'Reset failed.'}
 Write-Output 'PASS grid swap, save, reopen with selected menu, cancel and reset'
 
+function New-StellarPicture([int]$width,[int]$height,[byte]$shade) {
+    $path = Join-Path $env:RUNNER_TEMP ('Stellar picture ' + [guid]::NewGuid().ToString('N') + '.png')
+    $pixels=[byte[]]::new($width*$height*4)
+    for($i=0;$i -lt $pixels.Length;$i+=4) { $pixels[$i]=$shade }
+    $source=[Windows.Media.Imaging.BitmapSource]::Create($width,$height,96,96,[Windows.Media.PixelFormats]::Bgr32,$null,$pixels,($width*4))
+    $encoder=[Windows.Media.Imaging.PngBitmapEncoder]::new()
+    $encoder.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($source))
+    $stream=[IO.File]::Open($path,[IO.FileMode]::CreateNew)
+    try { $encoder.Save($stream) } finally { $stream.Dispose() }
+    return $path
+}
+function Invoke-StellarPictureItem([string]$panel,[string]$title) {
+    $button=Find-StellarElement $window ('Picture '+$panel)
+    $button.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
+    $menu=$button.ContextMenu
+    if (!$menu.IsOpen) { throw "Closed $panel picture menu" }
+    $item = $menu.Items | Where-Object { $_.Header -ceq $title }
+    if (!$item) { throw "Missing $panel picture command $title" }
+    $item.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.MenuItem]::ClickEvent))
+    $window.UpdateLayout()
+}
+function Assert-StellarPicture([string]$panel,[int]$width) {
+    $window.UpdateLayout()
+    $button=Find-StellarElement $window ('Picture '+$panel)
+    if (!$button) { throw "Missing $panel picture button" }
+    $image = $window.GetType().GetMethod('ImageFor',$flags).Invoke($window,[object[]]@($panel))
+    if ([int]$image.PixelWidth -ne $width) { throw "Wrong $panel picture" }
+}
+$portrait=New-StellarPicture 16 24 240
+$landscape=New-StellarPicture 32 20 150
+$original=(Get-FileHash -LiteralPath $portrait).Hash
+$window=[Stellar.Workspace]::new($stage)
+$window.PreviewPicture($portrait)
+$window.Show()
+$window.Dispatcher.Invoke([Action]{},[Windows.Threading.DispatcherPriority]::ApplicationIdle)
+Assert-StellarPicture 'Explorer' 16
+Test-StellarPaint
+Invoke-StellarButton 'Folder Apps'
+$selectPicture=$window.GetType().GetMethod('SetPicture',$flags)
+if (!$selectPicture.Invoke($window,[object[]]@('Explorer|Apps',$landscape))) { throw 'Tab assignment failed.' }
+Invoke-StellarPictureItem 'Explorer' 'Fit'
+Assert-StellarPicture 'Explorer' 32
+Invoke-StellarButton 'Folder Home'
+Assert-StellarPicture 'Explorer' 16
+Invoke-StellarButton 'Task Manager'
+Assert-StellarPicture 'Task Manager' 16
+Invoke-StellarPictureItem 'Task Manager' 'Portrait on left'
+Invoke-StellarPictureItem 'Task Manager' 'Image strength   70%'
+if ($selectPicture.Invoke($window,[object[]]@('Task Manager',$example))) { throw 'Invalid picture accepted.' }
+Assert-StellarPicture 'Task Manager' 16
+Invoke-StellarButton 'Start'
+Assert-StellarPicture 'Start' 16
+Invoke-StellarButton 'Start Personalize'
+Assert-StellarPicture 'Personalize' 16
+Invoke-StellarPictureItem 'Personalize' 'Remove here'
+Assert-StellarPicture 'Personalize' 0
+Invoke-StellarButton 'Open Documents'
+Assert-StellarPicture 'App' 16
+Invoke-StellarPictureItem 'App' 'Fill'
+if (Test-Path -LiteralPath $layout) { throw 'Pictures auto-saved.' }
+Invoke-StellarPictureItem 'App' 'Save layout'
+$saved=(Get-Content -LiteralPath $layout -Raw | ConvertFrom-Json).Pictures
+if ($saved.'All menus'.File -ne $portrait -or $saved.'All menus'.Mode -ne 'Right' -or
+    $saved.'Explorer|Apps'.Mode -ne 'Fit' -or $saved.'Explorer|Apps'.File -ne $landscape -or
+    $saved.'Task Manager'.Mode -ne 'Left' -or $saved.'Task Manager'.Strength -ne 70 -or
+    $saved.'App|Everyday|Documents'.Mode -ne 'Fill') { throw 'Wrong picture settings persisted.' }
+$window.Close()
+Write-Output 'PASS shared picture, individual Explorer tab, Task Manager, Start, Personalize, app card, invalid selection and explicit save'
+if ((Get-FileHash -LiteralPath $portrait).Hash -ne $original) { throw 'Source picture changed.' }
+$window=[Stellar.Workspace]::new($stage)
+$window.Show()
+Invoke-StellarButton 'Explorer'
+Invoke-StellarButton 'Folder Apps'
+Assert-StellarPicture 'Explorer' 32
+Invoke-StellarPictureItem 'Explorer' 'Use on all Explorer tabs'
+Invoke-StellarButton 'Folder Home'
+Assert-StellarPicture 'Explorer' 32
+Invoke-StellarButton 'Personalize'
+Assert-StellarPicture 'Personalize' 0
+Invoke-StellarPictureItem 'Personalize' 'Use default'
+Assert-StellarPicture 'Personalize' 16
+Invoke-StellarPictureItem 'Explorer' 'Use on all menus'
+Assert-StellarPicture 'Personalize' 32
+Invoke-StellarPictureItem 'Explorer' 'Clear shared image'
+Assert-StellarPicture 'Personalize' 0
+Remove-Item -LiteralPath $portrait,$landscape
+$window.Close()
+$window=[Stellar.Workspace]::new($stage)
+$window.Show()
+Invoke-StellarButton 'Explorer'
+Assert-StellarPicture 'Explorer' 0
+Invoke-StellarButton 'Personalize'
+Invoke-StellarButton 'Reset'
+Invoke-StellarButton 'Reset'
+$window.Close()
+if (Test-Path -LiteralPath $layout) { throw 'Picture reset failed.' }
+Write-Output 'PASS picture reload, per-tab and global replacement, defaults, unlocked original, missing image fallback and reset'
+
 $other='{"Format":"unrelated"}'
 Set-Content -LiteralPath $layout -Value $other -NoNewline -Encoding ASCII
 $window=[Stellar.Workspace]::new($stage)
@@ -163,7 +261,7 @@ if (!$child.CloseMainWindow() -or !$wrapper.WaitForExit(10000) -or $wrapper.Exit
     throw 'Desktop did not exit cleanly.'
 }
 
-if ((Get-FileHash -LiteralPath $example).Hash -ne $hash -or (Get-ChildItem -LiteralPath $stage -Force).Count -ne 7) {
+if ((Get-FileHash -LiteralPath $example).Hash -ne $hash -or (Get-ChildItem -LiteralPath $stage -Force).Count -ne 8) {
     throw 'Unexpected changes after clean desktop exit.'
 }
 Write-Output "PASS fresh Desktop.cmd to detected window $($watch.ElapsedMilliseconds) ms, shell private memory $privateMiB MiB, clean exit"

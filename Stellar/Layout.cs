@@ -8,7 +8,13 @@ namespace Stellar {
     public sealed class DeskItem { public string Label {get;set;} public string Icon {get;set;} }
     public sealed class Space { public string Name {get;set;} public DeskItem[] Apps {get;set;} }
     public sealed class Catalog { public Space[] Profiles {get;set;} }
+    public sealed class Backdrop {
+        public string File {get;set;}
+        public string Mode {get;set;}
+        public int Strength {get;set;}
+    }
     public sealed class Layout {
+        public Dictionary<string,Backdrop> Pictures {get;set;}
         public string Format {get;set;}
         public int Theme {get;set;}
         public bool Top {get;set;}
@@ -53,7 +59,7 @@ namespace Stellar {
         }
 
         internal Layout Defaults() {
-            var d=new Layout { Format=Format, First=Spaces[0].Name,
+            var d=new Layout { Format=Format, First=Spaces[0].Name, Pictures=new Dictionary<string,Backdrop>(),
                 Cells=new Dictionary<string,int>(),Pins=new Dictionary<string,List<string>>() };
             foreach(var s in Spaces) {
                 d.Pins.Add(s.Name,s.Apps.Take(3).Select(a=>a.Label).ToList());
@@ -69,6 +75,7 @@ namespace Stellar {
                 Ordinary(file);
                 string raw=File.ReadAllText(file);
                 Layout x=json.Deserialize<Layout>(raw);
+                if(x.Pictures==null) x.Pictures=new Dictionary<string,Backdrop>();
                 if(x.Format!=Format || x.Theme<0 || x.Theme>2 || x.Pins==null || x.Cells==null ||
                    !d.Pins.ContainsKey(x.First) || d.Cells.Count!=x.Cells.Count || d.Pins.Count!=x.Pins.Count)
                     throw new InvalidDataException();
@@ -97,6 +104,7 @@ namespace Stellar {
         internal void Save(Layout x) {
             Guard();
             string raw=json.Serialize(x);
+            if(System.Text.Encoding.UTF8.GetByteCount(raw)>65536) throw new InvalidDataException();
             string tmp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
             try {
                 using(var f=new FileStream(tmp,FileMode.CreateNew,FileAccess.Write,FileShare.None))

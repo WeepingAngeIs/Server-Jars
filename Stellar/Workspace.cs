@@ -11,7 +11,7 @@ using System.Windows.Threading;
 using System.Windows.Media.Effects;
 
 namespace Stellar {
-    public sealed class Workspace : Window {
+    public sealed partial class Workspace : Window {
         readonly LayoutFile store;
         internal Layout prefs;
         internal Space active;
@@ -285,7 +285,8 @@ namespace Stellar {
             if(!show)return;
             var panel=new StackPanel();
             var brand=Row();brand.Children.Add(Landscape.Flower(30,Accent));
-            brand.Children.Add(Text("  Stellar",23,true));panel.Children.Add(brand);
+            brand.Children.Add(Text("  Stellar   ",23,true));
+            brand.Children.Add(PictureButton("Start"));panel.Children.Add(brand);
             var spaces=new WrapPanel {Margin=new Thickness(0,12,0,12)};
             foreach(var s in store.Spaces) {
                 var space=s;spaces.Children.Add(Btn("Space "+s.Name,s.Name,()=>Choose(space),space==active));
@@ -308,7 +309,11 @@ namespace Stellar {
                 var open=Btn("Menu "+a.Label,content,()=>Preview(item));
                 line.Children.Add(open);panel.Children.Add(line);
             }
-            start.Child=Scroll(panel);
+            var picture=ImageFor("Start");
+            start.Width=picture!=null && Portrait(PhotoStyle("Start"))?690:365;
+            panel.Margin=new Thickness(6,4,6,4);
+            start.Padding=new Thickness(9);
+            start.Child=Decorate("Start",Scroll(panel),picture);
         }
 
         internal bool IsShown(string key){return frames.ContainsKey(key)&&frames[key].Visibility==Visibility.Visible;}
@@ -350,10 +355,20 @@ namespace Stellar {
 
         void Fill(string name) {
             var f=frames[name];
+            var picture=ImageFor(name);
+            double desired=(name==Files?682.0:name==Options?526.0:558.0)+
+                (picture!=null && Portrait(PhotoStyle(name))?318:0);
+            if(desired!=(double)f.Tag) {
+                double center=Canvas.GetLeft(f)+f.Width/2;
+                f.Tag=desired;
+                Canvas.SetLeft(f,center-desired/2);
+                Fit(f);
+            }
             var page=new DockPanel();
             var title=Box(Wash,14,2);
             var line=new DockPanel();
             var actions=Row();
+            actions.Children.Add(PictureButton(name));
             actions.Children.Add(Btn("Minimize "+name,"\u2014",()=>Minimize(name)));
             actions.Children.Add(Btn("Close "+name,"\u00D7",()=>ClosePanel(name)));
             DockPanel.SetDock(actions,Dock.Right);line.Children.Add(actions);
@@ -384,7 +399,9 @@ namespace Stellar {
                     ()=>{Pin(preview);Fill("App");},true);
                 pin.HorizontalAlignment=HorizontalAlignment.Center;body.Children.Add(pin);
             }
-            page.Children.Add(Scroll(body));f.Child=page;
+            var decorated=Decorate(name,Scroll(body),picture);
+            if(picture!=null) decorated.Margin=new Thickness(0,7,0,0);
+            page.Children.Add(decorated);f.Child=page;
         }
 
         void Section(Panel parent,string name) {
@@ -441,9 +458,9 @@ namespace Stellar {
             confirm=false;
             try {
                 if(reset) {
-                    store.Reset();prefs=store.Defaults();Choose(store.Spaces[0]);Notice("Original layout restored.");
-                } else {store.Save(prefs);Fill(Options);Notice("Layout saved on this device.");}
-            } catch { Fill(Options);Notice("Layout file changed or unavailable. No overwrite."); }
+                    store.Reset();images.Clear();prefs=store.Defaults();Choose(store.Spaces[0]);Notice("Original layout restored.");
+                } else {store.Save(prefs);if(frames.ContainsKey(Options)) Fill(Options);Notice("Layout saved on this device.");}
+            } catch { if(frames.ContainsKey(Options)) Fill(Options);Notice("Layout file changed or unavailable. No overwrite."); }
         }
 
         void Go(string folder) { currentFolder=folder;Fill(Files); }
@@ -457,7 +474,7 @@ namespace Stellar {
             }
             body.Children.Add(tabs);
             var split=new DockPanel {Margin=new Thickness(0,12,0,0)};
-            var side=Box("#FFF0F6",13,6);side.Width=145;side.Margin=new Thickness(0,0,12,0);
+            var side=Box("#9CFFF0F6",13,6);side.Width=145;side.Margin=new Thickness(0,0,12,0);
             var nav=new StackPanel();Section(nav,"Spaces");
             foreach(var s in store.Spaces){
                 var space=s;
@@ -510,7 +527,7 @@ namespace Stellar {
             var label=Text(name,13,true);label.Margin=new Thickness(5,5,5,4);
             label.MaxWidth=listMode?274:106;label.HorizontalAlignment=HorizontalAlignment.Center;
             stack.Children.Add(label);
-            var b=Btn("Item "+name,stack,click);b.ToolTip=name;b.Background=B("#FFF1F8");return b;
+            var b=Btn("Item "+name,stack,click);b.ToolTip=name;b.Background=B("#78FFF1F8");return b;
         }
 
         void RefreshTasks() { if(frames.ContainsKey(Tasks)) Fill(Tasks); }
@@ -532,7 +549,7 @@ namespace Stellar {
             var cpu=Text("Sampling...",21,true);var memory=Text("",21,true);
             var lines=new List<System.Windows.Shapes.Polyline>();
             foreach(TextBlock number in new[]{cpu,memory}) {
-                var card=Box(Wash,14,12);card.Margin=new Thickness(3);
+                var card=Box("#A8"+Wash.Substring(1),14,12);card.Margin=new Thickness(3);
                 var stack=new StackPanel();
                 var heading=Row();heading.Children.Add(Landscape.Flower(16,Accent));
                 heading.Children.Add(Text(number==cpu?"  CPU share":"  Private memory",13,true));

@@ -6,12 +6,21 @@ Open **Desktop.cmd** in a local, writable copy of this folder. It starts a regul
 
 - Drag a tile to place it on the grid. Drop it onto another tile to swap. Right-click to pin or unpin, or use Start. Each space keeps its own arrangement and up to six pins.
 - Use the flower button for Start. Choose a space, switch between preview apps, or open a workspace tool. Escape dismisses Start. Drag the title strip of a preview window to move it.
-- Explorer shows virtual folders with grid and list views. Wallpapers change the garden theme. It reads no personal directories.
+- Explorer shows virtual folders with grid and list views. Wallpapers change the garden theme. It does not scan personal folders.
 - Task Manager measures the preview host process, including PowerShell. Its buttons affect preview windows only. The clock and process readings refresh every two seconds. Petals pause when the window is inactive or minimized.
 - Choose **Arrange** to change the garden, taskbar edge and alignment, icon size, petal motion, first space and whether Start opens with Stellar. This never registers a Windows startup item. Petals auto rests after about 12 seconds without input. Click the setting to cycle through off, continuous while active and auto.
 - Changes are temporary until **Save layout** writes Desktop.layout.json beside the entry point. **Reset layout** followed by **Confirm reset** removes the saved layout and restores defaults. Closing without saving discards session changes. If a saved layout is unfamiliar, incompatible or externally edited, move it aside before starting a new layout.
 
 The sample catalog is Desktop.example.json. For a personal copy outside the repository, use Desktop.local.json with the same profile names and label structure. Up to eight spaces and 24 items per space are supported. No app paths, arguments or secrets are needed. Keep the catalog and saved layout private.
+
+### Picture backgrounds
+
+Use **Picture → Choose image** in Start, Explorer, Task Manager, Personalize or any app preview. App pictures belong to the selected space and app. In Explorer, **Only Home**, **Only Apps** or **Only Wallpapers** assigns a separate picture to that tab. **Use on all Explorer tabs** replaces the tab choices. **Use on all menus** replaces all individual choices with one shared picture. Both changes stay in memory until you save.
+
+- **Portrait on left** and **Portrait on right** leave room for controls. **Fill** crops to cover the panel. **Fit** shows the whole picture behind the controls. Choose 40%, 70% or 100% strength. A light layer keeps labels readable.
+- **Remove here** hides a shared image in the current view. **Use default** removes an override. **Clear shared image** keeps individual choices. **Save layout** remembers local paths and settings alongside the rest of the layout. No image is copied. If a file moves, choose it again.
+- Choose an ordinary file on a fixed local drive. PNG, JPEG, BMP, GIF and TIFF are supported, with other formats depending on installed Windows codecs. The first frame is used. Files over 128 MiB or 120 megapixels, network paths and linked or offline files are excluded.
+- To try a picture in all menus at startup, pass an absolute local path to the optional `-PreviewPicture` parameter of Desktop.ps1. This opens Explorer. Close without saving to keep previous choices.
 
 ### Separate launcher
 
