@@ -1,0 +1,61 @@
+{
+  "Profiles": [
+    {
+      "Name": "Everyday",
+      "Apps": [
+        {
+          "Label": "Documents"
+        },
+        {
+          "Label": "Pictures"
+        },
+        {
+          "Label": "Music"
+        },
+        {
+          "Label": "Library"
+        },
+        {
+          "Label": "Studio"
+        },
+        {
+          "Label": "Projects"
+        }
+      ]
+    },
+    {
+      "Name": "Play",
+      "Apps": [
+        {
+          "Label": "Library"
+        },
+        {
+          "Label": "Playroom"
+        },
+        {
+          "Label": "Friends"
+        },
+        {
+          "Label": "Capture"
+        }
+      ]
+    },
+    {
+      "Name": "Create",
+      "Apps": [
+        {
+          "Label": "Sketchbook"
+        },
+        {
+          "Label": "Editor"
+        },
+        {
+          "Label": "Music"
+        },
+        {
+          "Label": "Projects"
+        }
+      ]
+    }
+  ]
+}

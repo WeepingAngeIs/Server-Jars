@@ -1,0 +1,513 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using System.Windows.Media.Effects;
+
+namespace Stellar {
+    public sealed class Workspace : Window {
+        readonly LayoutFile store;
+        internal Layout prefs;
+        internal Space active;
+        readonly Grid scene=new Grid();
+        readonly Canvas petals=new Canvas {IsHitTestVisible=false,ClipToBounds=true};
+        readonly UniformGrid icons=new UniformGrid {Rows=4,Columns=6, Margin=new Thickness(24,76,24,16)};
+        readonly Canvas windows=new Canvas {ClipToBounds=true};
+        readonly Dictionary<string,Border> frames=new Dictionary<string,Border>();
+        readonly DispatcherTimer tick=new DispatcherTimer {Interval=TimeSpan.FromSeconds(2)};
+        readonly TextBlock clock=Text("",16,true), status=Text("",13,true);
+        readonly Border dock=Box("#F9FFF8FE",22,7), start=Box("#FEFFF9FD",22,16);
+        readonly Border toast=Box("#FFFFF6FC",14,10);
+        readonly DispatcherTimer hide=new DispatcherTimer {Interval=TimeSpan.FromSeconds(3)};
+        static string[] accents={"#DF5286","#258E87","#8862C4"};
+        static string[] washes={"#FFDAE9","#C7F2E6","#E9DCFF"};
+        static string[] hues={"#F28DB8","#7CA1E1","#A48ADE","#49ACAB","#EE9667","#D27DBE"};
+        internal const string Files="Explorer", Tasks="Task Manager", Options="Personalize";
+        const string ink="#473751";
+        int front=1;
+        bool confirm;
+        string Accent {get{return accents[prefs.Theme];}}
+        string Wash {get{return washes[prefs.Theme];}}
+        Brush sky;
+        int drawn=-1;
+        Action sample;
+        string currentFolder="Home";
+        bool listMode;
+        readonly string[] themes={"Sakura","Mint tea","Lilac"};
+        static SolidColorBrush B(string color) { return Landscape.B(color); }
+        static TextBlock Text(string value,double size=14,bool bold=false) {
+            return new TextBlock { Text=value,FontSize=size,Foreground=B(ink),VerticalAlignment=VerticalAlignment.Center,
+                FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal, TextTrimming=TextTrimming.CharacterEllipsis };
+        }
+        static Border Box(string fill,double radius,double pad) {
+            return new Border { Background=B(fill),CornerRadius=new CornerRadius(radius),Padding=new Thickness(pad),
+                BorderBrush=B("#BDFFFFFF"),BorderThickness=new Thickness(1) };
+        }
+        static void Shadow(UIElement e) {
+            e.Effect=new DropShadowEffect { Color=B("#58436E").Color, BlurRadius=18,ShadowDepth=4,Opacity=.22 };
+        }
+        static StackPanel Row() { return new StackPanel {Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center}; }
+        static Button Btn(string name,object content,Action action,bool selected=false) {
+            var b=new Button { Content=content, Tag=name,Cursor=Cursors.Hand,Margin=new Thickness(3),
+                Foreground=B(ink),FontSize=13,FontWeight=FontWeights.SemiBold,MinHeight=33,MinWidth=34,
+                Background=B(selected?"#FFDEE9":"#80FFFFFF"),Padding=new Thickness(10,5,10,5),
+                HorizontalContentAlignment=HorizontalAlignment.Center };
+            var border=new FrameworkElementFactory(typeof(Border));
+            border.SetValue(Border.BackgroundProperty,new TemplateBindingExtension(Control.BackgroundProperty));
+            border.SetValue(Border.CornerRadiusProperty,new CornerRadius(12));
+            border.SetValue(Border.PaddingProperty,new TemplateBindingExtension(Control.PaddingProperty));
+            var presenter=new FrameworkElementFactory(typeof(ContentPresenter));
+            presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty,HorizontalAlignment.Center);
+            presenter.SetValue(FrameworkElement.VerticalAlignmentProperty,VerticalAlignment.Center);
+            border.AppendChild(presenter);
+            var template=new ControlTemplate(typeof(Button)){VisualTree=border};
+            foreach(var prop in new[]{UIElement.IsMouseOverProperty,UIElement.IsKeyboardFocusedProperty}) {
+                var trigger=new Trigger {Property=prop,Value=true};
+                trigger.Setters.Add(new Setter(Control.BackgroundProperty,B("#FFCAE0")));
+                template.Triggers.Add(trigger);
+            }
+            b.Template=template;
+            b.Click+=delegate { action(); };
+            System.Windows.Automation.AutomationProperties.SetName(b,name);
+            return b;
+        }
+        static TextBlock Glyph(string value,double size=19) {
+            var t=Text(value,size); t.FontFamily=new FontFamily("Segoe MDL2 Assets"); return t;
+        }
+        static ScrollViewer Scroll(UIElement body) {
+            return new ScrollViewer { Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled };
+        }
+
+        public Workspace(string directory) {
+            store=new LayoutFile(directory);
+            prefs=store.Read();
+            active=store.Spaces.Single(p=>p.Name==prefs.First);
+            Title="Stellar Desktop";
+            WindowStartupLocation=WindowStartupLocation.CenterScreen;
+            Width=Math.Min(1120,SystemParameters.WorkArea.Width);
+            Height=Math.Min(740,SystemParameters.WorkArea.Height);
+            MinWidth=760; MinHeight=540;
+            FontFamily=new FontFamily("Segoe UI"); UseLayoutRounding=true;
+            var root=new DockPanel();
+            Content=root;
+            dock.Margin=new Thickness(14,10,14,10);
+            Shadow(dock);
+            root.Children.Add(dock); root.Children.Add(scene);
+            scene.Children.Add(petals); scene.Children.Add(icons);
+            scene.Children.Add(windows);
+            start.HorizontalAlignment=HorizontalAlignment.Left;
+            start.Width=365; start.MaxHeight=520; start.Margin=new Thickness(20,4,20,4);
+            Shadow(start); start.Visibility=Visibility.Collapsed;
+            scene.Children.Add(start);
+            toast.Child=status; toast.HorizontalAlignment=HorizontalAlignment.Center;
+            toast.VerticalAlignment=VerticalAlignment.Bottom; toast.Margin=new Thickness(4,4,4,12);
+            toast.IsHitTestVisible=false; toast.Visibility=Visibility.Collapsed;
+            scene.Children.Add(toast); hide.Tick+=delegate { toast.Visibility=Visibility.Collapsed;hide.Stop(); };
+            tick.Tick+=delegate { Clock(); if(sample!=null && IsShown(Tasks)) sample(); };
+            Loaded+=delegate { Clock();tick.Start();Motion(); if(prefs.MenuFirst) Menu(true);
+                if(store.Blocked) Notice("Saved layout needs review. Original file left untouched."); };
+            Activated+=delegate {Motion();};
+            Deactivated+=delegate {Motion();};
+            StateChanged+=delegate {Motion();};
+            scene.SizeChanged+=delegate { Motion(); foreach(var f in frames.Values) Fit(f); };
+            Closed+=delegate { tick.Stop();hide.Stop();Landscape.Petals(petals,false); };
+            PreviewKeyDown+=(sender,e)=>{if(e.Key==Key.Escape){Menu(false);e.Handled=true;}};
+            windows.MouseDown+=delegate {Menu(false);};
+            Redraw();
+        }
+
+        void Clock() { clock.Text=DateTime.Now.ToString("ddd, MMM d    h:mm tt"); }
+        void Notice(string message) {
+            status.Text=message;toast.Visibility=Visibility.Visible;hide.Stop();hide.Start();
+        }
+        void Motion() { Landscape.Petals(petals,IsActive && WindowState!=WindowState.Minimized && !prefs.Still); }
+        internal void Redraw() {
+            if(drawn!=prefs.Theme) {drawn=prefs.Theme;sky=Landscape.Sky(drawn);}
+            ((Panel)Content).Background=sky;
+            DockPanel.SetDock(dock,prefs.Top?Dock.Top:Dock.Bottom);
+            start.VerticalAlignment=prefs.Top?VerticalAlignment.Top:VerticalAlignment.Bottom;
+            var header=Box("#EFFFFFFF",18,3);
+            header.HorizontalAlignment=HorizontalAlignment.Left;header.VerticalAlignment=VerticalAlignment.Top;
+            header.Margin=new Thickness(24,14,0,0);
+            var row=Row();
+            row.Children.Add(Landscape.Flower(30,Accent));
+            row.Children.Add(Btn("Spaces",active.Name+"   \u2304",()=>Menu(true)));
+            row.Children.Add(Btn("Arrange","Arrange",()=>Open(Options)));
+            header.Child=row;
+            if(scene.Children.Count>5) scene.Children.RemoveAt(2);
+            scene.Children.Insert(2,header);
+            DrawGrid();Bar();Motion();
+            foreach(string key in frames.Keys.ToArray()) Fill(key);
+            if(start.IsVisible) Menu(true);
+        }
+        string Key(string label){return active.Name+"|"+label;}
+        internal void MoveIcon(string label,int cell) {
+            if(cell<0||cell>=24|| !prefs.Cells.ContainsKey(Key(label))) return;
+            int old=prefs.Cells[Key(label)];
+            foreach(var other in active.Apps) {
+                if(prefs.Cells[Key(other.Label)]==cell) {prefs.Cells[Key(other.Label)]=old;break;}
+            }
+            prefs.Cells[Key(label)]=cell;
+            DrawGrid();
+        }
+        Border Badge(DeskItem item,double size) {
+            int i=Array.IndexOf(active.Apps,item);
+            var box=Box(hues[i%hues.Length],size*.31,0);
+            box.Width=size;box.Height=size;
+            var glyph=Glyph(new[]{"\uE8A5","\uE8B7","\uE768","\uE7FC","\uE790","\uE943","\uE713","\uE774"}[i%8],size*.50);
+            glyph.HorizontalAlignment=HorizontalAlignment.Center;glyph.Foreground=Brushes.White; box.Child=glyph;
+            return box;
+        }
+        void DrawGrid() {
+            icons.Children.Clear();
+            for(int i=0;i<24;i++) {
+                int cell=i%6*4+i/6;
+                var app=active.Apps.FirstOrDefault(a=>prefs.Cells[Key(a.Label)]==cell);
+                var host=new Grid { Background=Brushes.Transparent };
+                host.MouseDown+=delegate {Menu(false);};
+                icons.Children.Add(host);
+                if(app==null) continue;
+                var stack=new StackPanel {HorizontalAlignment=HorizontalAlignment.Center};
+                var badge=Badge(app,prefs.Compact?34:46); Shadow(badge); stack.Children.Add(badge);
+                var caption=Box("#EFFFFFFF",10,3);
+                caption.Margin=new Thickness(0,6,0,0);
+                var label=Text(app.Label,12,true); label.Margin=new Thickness(4,0,4,0);
+                caption.Child=label;stack.Children.Add(caption);
+                var b=Btn("Open "+app.Label,stack,()=>Preview(app));
+                b.ToolTip=app.Label+"  \u00b7  Drag to arrange"; b.Padding=new Thickness(1);
+                b.Background=Brushes.Transparent; b.VerticalAlignment=VerticalAlignment.Center;
+                Point origin=new Point();
+                b.PreviewMouseLeftButtonDown+=(o,e)=>{origin=e.GetPosition(icons);Menu(false);};
+                b.PreviewMouseMove+=(o,e)=>{
+                    if(!b.IsMouseCaptured || e.LeftButton!=MouseButtonState.Pressed ||
+                       (e.GetPosition(icons)-origin).Length<6) return;
+                    b.ReleaseMouseCapture();
+                    DragDrop.DoDragDrop(b,new DataObject("StellarTile",app.Label),DragDropEffects.Move);
+                };
+                b.PreviewMouseRightButtonDown+=(o,e)=>{Pin(app);e.Handled=true;};
+                host.Children.Add(b);
+            }
+            icons.AllowDrop=true;
+            icons.Drop-=Dropped;icons.Drop+=Dropped;
+        }
+        void Dropped(object sender,DragEventArgs e) {
+            if(!e.Data.GetDataPresent("StellarTile"))return;
+            Point p=e.GetPosition(icons);
+            MoveIcon((string)e.Data.GetData("StellarTile"),4*(int)(6*p.X/icons.ActualWidth)+(int)(4*p.Y/icons.ActualHeight));
+        }
+
+        internal void Pin(DeskItem item) {
+            var pins=prefs.Pins[active.Name];
+            if(!pins.Remove(item.Label)) {
+                if(pins.Count==6){Notice("Unpin a tile first. Six fit on the bar.");return;}
+                pins.Add(item.Label);
+            }
+            Bar();if(start.IsVisible)Menu(true);
+        }
+        void Bar() {
+            var bar=new DockPanel();
+            var right=Row();
+            if(clock.Parent!=null) ((Panel)clock.Parent).Children.Remove(clock);
+            clock.FontSize=12;clock.Margin=new Thickness(6,0,6,0);
+            right.Children.Add(clock);
+            right.Children.Add(Landscape.Flower(22,Accent));
+            DockPanel.SetDock(right,Dock.Right);bar.Children.Add(right);
+            var row=Row();
+            row.HorizontalAlignment=prefs.Left?HorizontalAlignment.Left:HorizontalAlignment.Center;
+            var face=Row();face.Children.Add(Landscape.Flower(27,Accent));
+            face.Children.Add(Text(" Start",14,true));
+            row.Children.Add(Btn("Start",face,()=>Menu(!start.IsVisible),true));
+            foreach(var name in new[]{Files,Tasks,Options}) {
+                string id=name;
+                var icon=id==Files?(UIElement)Landscape.Folder(29,Accent):Glyph(id==Tasks?"\uE9D9":"\uE713");
+                var button=Btn(id,icon,()=>Toggle(id),IsShown(id));
+                button.ToolTip=id;button.Padding=new Thickness(6,3,6,3);row.Children.Add(button);
+            }
+            row.Children.Add(Landscape.Flower(15,"#EF9FB9"));
+            foreach(string label in prefs.Pins[active.Name]) {
+                var item=active.Apps.Single(a=>a.Label==label);
+                var b=Btn("Pinned "+label,Badge(item,29),()=>Preview(item),IsShown("App"));
+                b.Padding=new Thickness(2);b.ToolTip=label+"  \u00b7  Right-click to unpin";
+                b.PreviewMouseRightButtonDown+=(o,e)=>{Pin(item);e.Handled=true;};row.Children.Add(b);
+            }
+            if(frames.ContainsKey("App")){
+                var restore=Btn("App window",Glyph("\uE8A7"),()=>Toggle("App"),IsShown("App"));
+                restore.ToolTip="Preview window";row.Children.Add(restore);
+            }
+            bar.Children.Add(row);dock.Child=bar;
+        }
+        internal void Choose(Space space) {
+            active=space;Menu(false);ClosePanel("App");currentFolder="Home";Redraw();
+        }
+        internal void Menu(bool show) {
+            start.Visibility=show?Visibility.Visible:Visibility.Collapsed;
+            if(!show)return;
+            var panel=new StackPanel();
+            var brand=Row();brand.Children.Add(Landscape.Flower(30,Accent));
+            brand.Children.Add(Text("  Stellar",23,true));panel.Children.Add(brand);
+            var spaces=new WrapPanel {Margin=new Thickness(0,12,0,12)};
+            foreach(var s in store.Spaces) {
+                var space=s;spaces.Children.Add(Btn("Space "+s.Name,s.Name,()=>Choose(space),space==active));
+            }
+            panel.Children.Add(spaces);
+            var quick=new WrapPanel();
+            foreach(string title in new[]{Files,Tasks,Options}){
+                string name=title;var b=Btn("Start "+name,name,()=>Open(name));b.Padding=new Thickness(6,3,6,3);quick.Children.Add(b);
+            }
+            panel.Children.Add(quick);
+            var caption=Text(active.Name+"   /   Apps",14,true);
+            caption.Margin=new Thickness(5,14,0,6);panel.Children.Add(caption);
+            foreach(var a in active.Apps) {
+                var item=a;var line=new DockPanel();
+                bool pinned=prefs.Pins[active.Name].Contains(a.Label);
+                var pin=Btn("Pin "+a.Label,pinned?"Unpin":"Pin",()=>Pin(item),pinned);
+                DockPanel.SetDock(pin,Dock.Right);line.Children.Add(pin);
+                var content=Row();content.Children.Add(Badge(item,27));
+                var label=Text("   "+a.Label,13,true); label.MaxWidth=172;content.Children.Add(label);
+                var open=Btn("Menu "+a.Label,content,()=>Preview(item));
+                line.Children.Add(open);panel.Children.Add(line);
+            }
+            start.Child=Scroll(panel);
+        }
+
+        internal bool IsShown(string key){return frames.ContainsKey(key)&&frames[key].Visibility==Visibility.Visible;}
+        internal void Toggle(string name) {
+            if(IsShown(name) && Panel.GetZIndex(frames[name])==front) Minimize(name);
+            else Open(name);
+        }
+        void Minimize(string name) {
+            frames[name].Visibility=Visibility.Collapsed;Bar();RefreshTasks();
+        }
+        internal void ClosePanel(string name) {
+            if(!frames.ContainsKey(name))return;
+            windows.Children.Remove(frames[name]);frames.Remove(name);
+            if(name==Tasks) sample=null;
+            if(name==Options)confirm=false;
+            Bar(); RefreshTasks();
+        }
+        void Fit(Border f) {
+            f.Width=Math.Min((double)f.Tag,Math.Max(300,windows.ActualWidth-20));
+            f.Height=Math.Min(474,Math.Max(240,windows.ActualHeight-16));
+            Canvas.SetLeft(f,Math.Max(0,Math.Min(Canvas.GetLeft(f),windows.ActualWidth-f.Width)));
+            Canvas.SetTop(f,Math.Max(0,Math.Min(Canvas.GetTop(f),windows.ActualHeight-f.Height)));
+        }
+        DeskItem preview;
+        void Preview(DeskItem item){preview=item;Open("App");}
+        internal void Open(string name) {
+            Menu(false);
+            Border f;
+            if(!frames.TryGetValue(name,out f)){
+                f=Box("#FFFFF9FE",21,9);Shadow(f);f.Tag=name==Files?682.0:name==Options?526.0:558.0;
+                Canvas.SetLeft(f,Math.Max(10,(windows.ActualWidth-(double)f.Tag)/2+frames.Count*18));
+                Canvas.SetTop(f,Math.Max(8,(windows.ActualHeight-474)/2+frames.Count*13));
+                windows.Children.Add(f);frames[name]=f;Fit(f);
+                f.PreviewMouseDown+=delegate {Panel.SetZIndex(f,++front);Menu(false);};
+            }
+            f.Visibility=Visibility.Visible;Panel.SetZIndex(f,++front);
+            Fill(name); Bar(); RefreshTasks();
+        }
+
+        void Fill(string name) {
+            var f=frames[name];
+            var page=new DockPanel();
+            var title=Box(Wash,14,2);
+            var line=new DockPanel();
+            var actions=Row();
+            actions.Children.Add(Btn("Minimize "+name,"\u2014",()=>Minimize(name)));
+            actions.Children.Add(Btn("Close "+name,"\u00D7",()=>ClosePanel(name)));
+            DockPanel.SetDock(actions,Dock.Right);line.Children.Add(actions);
+            var drag=new DockPanel {Background=Brushes.Transparent,Cursor=Cursors.SizeAll,Margin=new Thickness(11,0,0,0)};
+            drag.Children.Add(Landscape.Flower(23,Accent));
+            drag.Children.Add(Text("   "+(name=="App"?preview.Label:name),16,true));
+            Point delta=new Point();
+            drag.MouseLeftButtonDown+=(o,e)=>{delta=e.GetPosition(f);drag.CaptureMouse();};
+            drag.MouseMove+=(o,e)=>{
+                if(!drag.IsMouseCaptured)return;
+                var p=e.GetPosition(windows);
+                Canvas.SetLeft(f,p.X-delta.X);Canvas.SetTop(f,p.Y-delta.Y);Fit(f);
+            };
+            drag.MouseLeftButtonUp+=delegate {drag.ReleaseMouseCapture();};
+            line.Children.Add(drag);title.Child=line;
+            DockPanel.SetDock(title,Dock.Top);page.Children.Add(title);
+            var body=new StackPanel {Margin=new Thickness(12,10,12,6)};
+            if(name==Options) Customize(body);
+            if(name==Files) Explore(body);
+            if(name==Tasks) Monitor(body);
+            if(name=="App") {
+                var badge=Badge(preview,72);badge.Margin=new Thickness(0,40,0,14);
+                body.Children.Add(badge);
+                var t=Text(preview.Label,24,true); t.HorizontalAlignment=HorizontalAlignment.Center;body.Children.Add(t);
+                t=Text("Preview only. This app has not been started."); t.HorizontalAlignment=HorizontalAlignment.Center;
+                t.Margin=new Thickness(0,8,0,22);body.Children.Add(t);
+                var pin=Btn("Change pin",prefs.Pins[active.Name].Contains(preview.Label)?"Unpin from taskbar":"Pin to taskbar",
+                    ()=>{Pin(preview);Fill("App");},true);
+                pin.HorizontalAlignment=HorizontalAlignment.Center;body.Children.Add(pin);
+            }
+            page.Children.Add(Scroll(body));f.Child=page;
+        }
+
+        void Section(Panel parent,string name) {
+            var t=Text(name,14,true);t.Margin=new Thickness(4,9,0,4);parent.Children.Add(t);
+        }
+        void Themes(Panel body) {
+            var group=new UniformGrid {Rows=1,Columns=3};
+            for(int i=0;i<3;i++) {
+                int index=i;
+                var face=Row();face.Children.Add(Landscape.Flower(21,accents[i]));
+                face.Children.Add(Text("  "+themes[i],13,true));
+                var b=Btn("Theme "+themes[i],face,()=>{prefs.Theme=index;Redraw();});
+                b.Background=B(i==prefs.Theme?washes[i]:"#FFF2F7");
+                group.Children.Add(b);
+            }
+            body.Children.Add(group);
+        }
+
+        void Customize(Panel body) {
+            Section(body,"Garden theme");Themes(body);
+            Section(body,"Taskbar and desktop");
+            var choices=new WrapPanel();
+            choices.Children.Add(Btn("Edge",prefs.Top?"Top":"Bottom",()=>{prefs.Top=!prefs.Top;Redraw();}));
+            choices.Children.Add(Btn("Align",prefs.Left?"Left":"Centered",()=>{prefs.Left=!prefs.Left;Bar();Fill(Options);}));
+            choices.Children.Add(Btn("Density",prefs.Compact?"Small icons":"Large icons",()=>{prefs.Compact=!prefs.Compact;Redraw();}));
+            choices.Children.Add(Btn("Petals",prefs.Still?"Petals off":"Petals on",()=>{prefs.Still=!prefs.Still;Motion();Fill(Options);}));
+            body.Children.Add(choices);
+            Section(body,"When Stellar opens");
+            var group=new WrapPanel();
+            foreach(var s in store.Spaces) {
+                var space=s;
+                group.Children.Add(Btn("First "+s.Name,s.Name,()=>{prefs.First=space.Name;Fill(Options);},s.Name==prefs.First));
+            }
+            group.Children.Add(Btn("Menu first",prefs.MenuFirst?"Show Start":"Show desktop",
+                ()=>{prefs.MenuFirst=!prefs.MenuFirst;Fill(Options);},prefs.MenuFirst));
+            body.Children.Add(group);
+            Section(body,"Drag icons to move them. Right-click to pin or unpin.");
+            var save=Row();
+            save.Children.Add(Btn("Save","Save layout",()=>Persist(false),true));
+            save.Children.Add(Btn("Reset",confirm?"Confirm reset":"Reset layout",()=>{
+                if(confirm) Persist(true);else {confirm=true;Fill(Options);}
+            }));
+            if(confirm)save.Children.Add(Btn("Cancel","Cancel",()=>{confirm=false;Fill(Options);}));
+            body.Children.Add(save);
+            var help=Text("Changes last for this session until you save. Reset removes the saved layout.",12);
+            help.TextWrapping=TextWrapping.Wrap;body.Children.Add(help);
+        }
+        void Persist(bool reset) {
+            confirm=false;
+            try {
+                if(reset) {
+                    store.Reset();prefs=store.Defaults();Choose(store.Spaces[0]);Notice("Original layout restored.");
+                } else {store.Save(prefs);Fill(Options);Notice("Layout saved on this device.");}
+            } catch { Fill(Options);Notice("Layout file changed or unavailable. No overwrite."); }
+        }
+
+        void Go(string folder) { currentFolder=folder;Fill(Files); }
+        void Explore(Panel body) {
+            var tabs=new WrapPanel();
+            foreach(string entry in new[]{"Home","Apps","Wallpapers"}) {
+                string name=entry;
+                var t=Row();t.Children.Add(Landscape.Flower(17,name==currentFolder?Accent:"#E6AAC7"));
+                t.Children.Add(Text("  "+name,13,true));
+                tabs.Children.Add(Btn("Folder "+name,t,()=>Go(name),name==currentFolder));
+            }
+            body.Children.Add(tabs);
+            var split=new DockPanel {Margin=new Thickness(0,12,0,0)};
+            var side=Box("#FFF0F6",13,6);side.Width=145;side.Margin=new Thickness(0,0,12,0);
+            var nav=new StackPanel();Section(nav,"Spaces");
+            foreach(var s in store.Spaces){
+                var space=s;
+                var t=Text(s.Name,13);t.MaxWidth=100;
+                nav.Children.Add(Btn("Browse "+s.Name,t,()=>{Choose(space);Go("Apps");},s==active));
+            }
+            side.Child=nav;split.Children.Add(side);
+            var main=new StackPanel();
+            var crumb=new DockPanel();
+            var mode=Btn("View",listMode?"Grid":"List",()=>{listMode=!listMode;Fill(Files);});
+            DockPanel.SetDock(mode,Dock.Right);crumb.Children.Add(mode);
+            var home=Btn("Go home",Glyph("\uE80F",16),()=>Go("Home"));
+            crumb.Children.Add(home);
+            crumb.Children.Add(Text("  /  "+active.Name+"  /  "+currentFolder,14,true));main.Children.Add(crumb);
+            var contents=new UniformGrid { Columns=listMode?1:3, Margin=new Thickness(0,10,0,0) };
+            if(currentFolder=="Home") {
+                foreach(string group in new[]{"Apps","Wallpapers","Task Manager"}) {
+                    string n=group;
+                    contents.Children.Add(FolderTile(n,Landscape.Folder(53,Accent),()=>{if(n==Tasks)Open(n);else Go(n);}));
+                }
+            } else if(currentFolder=="Apps") {
+                foreach(var a in active.Apps){
+                    var app=a;contents.Children.Add(FolderTile(a.Label,Badge(a,38),()=>Preview(app)));
+                }
+            } else {
+                for(int i=0;i<3;i++){
+                    int index=i;
+                    var tile=Box(washes[i],12,0);
+                    tile.Width=76;tile.Height=48;tile.Background=Landscape.Sky(i);
+                    contents.Children.Add(FolderTile(themes[i],tile,()=>{prefs.Theme=index;Redraw();}));
+                }
+            }
+            main.Children.Add(contents);split.Children.Add(main);body.Children.Add(split);
+            Section(body,"Stellar folders only   \u00b7   Preview");
+        }
+        Button FolderTile(string name,FrameworkElement icon,Action click) {
+            var stack=listMode?Row():new StackPanel();
+            if(listMode){icon.Width=27;icon.Height=27;}
+            icon.HorizontalAlignment=HorizontalAlignment.Center;stack.Children.Add(icon);
+            var label=Text(name,13,true);label.Margin=new Thickness(5,5,5,4);
+            label.MaxWidth=listMode?274:106;label.HorizontalAlignment=HorizontalAlignment.Center;
+            stack.Children.Add(label);
+            var b=Btn("Item "+name,stack,click);b.ToolTip=name;b.Background=B("#FFF1F8");return b;
+        }
+
+        void RefreshTasks() { if(frames.ContainsKey(Tasks)) Fill(Tasks); }
+        void Monitor(Panel body) {
+            Section(body,"Stellar host   \u00b7   Live process readings");
+            var metrics=new UniformGrid {Columns=2,Rows=1};
+            var cpu=Text("Sampling...",21,true);var memory=Text("",21,true);
+            foreach(TextBlock number in new[]{cpu,memory}) {
+                var card=Box(Wash,14,12);card.Margin=new Thickness(3);
+                var stack=new StackPanel();
+                stack.Children.Add(Text(number==cpu?"CPU share":"Private memory",13,true));
+                stack.Children.Add(number);card.Child=stack;metrics.Children.Add(card);
+            }
+            body.Children.Add(metrics);
+            var span=Stopwatch.StartNew();
+            TimeSpan last;
+            using(var proc=Process.GetCurrentProcess()) {
+                last=proc.TotalProcessorTime;
+                memory.Text=(proc.PrivateMemorySize64/1048576d).ToString("0.0")+" MiB";
+            }
+            sample=delegate {
+                using(var proc=Process.GetCurrentProcess()) {
+                    TimeSpan now=proc.TotalProcessorTime;
+                    double used=100*(now-last).TotalMilliseconds/(Math.Max(1,span.Elapsed.TotalMilliseconds)*Environment.ProcessorCount);
+                    cpu.Text=Math.Min(100,Math.Max(0,used)).ToString("0.0")+" %";
+                    memory.Text=(proc.PrivateMemorySize64/1048576d).ToString("0.0")+" MiB";
+                    last=now;span.Restart();
+                }
+            };
+            Section(body,"Preview windows");
+            foreach(string key in frames.Keys.ToArray()) {
+                string id=key;
+                var row=new DockPanel();
+                if(id!=Tasks){
+                    var close=Btn("End preview "+id,"Close",()=>ClosePanel(id));
+                    DockPanel.SetDock(close,Dock.Right);row.Children.Add(close);
+                    var toggle=Btn("Manage "+id,IsShown(id)?"Minimize":"Restore",()=>{
+                        if(IsShown(id))Minimize(id);else Open(id);
+                    });
+                    DockPanel.SetDock(toggle,Dock.Right);row.Children.Add(toggle);
+                }
+                var title=Text("  "+(id=="App"?preview.Label:id)+(IsShown(id)?"   \u00b7   Open":"   \u00b7   Minimized"),13);
+                title.MinHeight=32;row.Children.Add(title);body.Children.Add(row);
+            }
+            var note=Text("Only this preview and its PowerShell host are measured. Closing a preview window leaves Windows apps running.",12);
+            note.TextWrapping=TextWrapping.Wrap;note.Margin=new Thickness(4,10,4,2);body.Children.Add(note);
+        }
+    }
+}

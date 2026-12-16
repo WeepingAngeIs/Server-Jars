@@ -29,3 +29,6 @@ jobs:
       - name: Measure a fresh local launcher session
         shell: powershell
         run: ./Stellar/tests/EntryChecks.ps1
+      - name: Exercise the desktop and verify its real entry point
+        shell: powershell
+        run: ./Stellar/tests/DesktopChecks.ps1
