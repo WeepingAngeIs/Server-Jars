@@ -5,7 +5,7 @@ using System.Linq;
 using System.Web.Script.Serialization;
 
 namespace Stellar {
-    public sealed class DeskItem { public string Label {get;set;} }
+    public sealed class DeskItem { public string Label {get;set;} public string Icon {get;set;} }
     public sealed class Space { public string Name {get;set;} public DeskItem[] Apps {get;set;} }
     public sealed class Catalog { public Space[] Profiles {get;set;} }
     public sealed class Layout {

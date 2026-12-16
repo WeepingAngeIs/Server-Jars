@@ -1,5 +1,20 @@
 # Stellar
 
+## Desktop
+
+Open **Desktop.cmd** in a local, writable copy of this folder. It starts a regular Windows PowerShell 5.1 desktop window with the built-in WPF libraries. No installer or credentials are required by Stellar. The separate **Open.cmd** launcher below opens real applications. Desktop.cmd uses display names and opens preview cards only.
+
+- Drag a tile to place it on the grid. Drop it onto another tile to swap. Right-click to pin or unpin, or use Start. Each space keeps its own arrangement and up to six pins.
+- Use the flower button for Start. Choose a space, switch between preview apps, or open a workspace tool. Escape dismisses Start. Drag the title strip of a preview window to move it.
+- Explorer shows virtual folders with grid and list views. Wallpapers change the garden theme. It reads no personal directories.
+- Task Manager measures the preview host process, including PowerShell. Its buttons affect preview windows only. The clock and process readings refresh every two seconds. Petals pause when the window is inactive or minimized.
+- Choose **Arrange** to change the garden, taskbar edge and alignment, icon size, petal motion, first space and whether Start opens with Stellar. This never registers a Windows startup item.
+- Changes are temporary until **Save layout** writes Desktop.layout.json beside the entry point. **Reset layout** followed by **Confirm reset** removes the saved layout and restores defaults. Closing without saving discards session changes. If a saved layout is unfamiliar, incompatible or externally edited, move it aside before starting a new layout.
+
+The sample catalog is Desktop.example.json. For a personal copy outside the repository, use Desktop.local.json with the same profile names and label structure. Up to eight spaces and 24 items per space are supported. No app paths, arguments or secrets are needed. Keep the catalog and saved layout private.
+
+### Separate launcher
+
 A per-user launcher and reversible settings prototype for an existing official Windows installation. Explorer remains the shell. There is no installer, system image, service, scheduled task, driver package or download step.
 
 ## Preview

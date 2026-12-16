@@ -75,6 +75,17 @@ Invoke-StellarButton 'View'
 Invoke-StellarButton 'Folder Apps'
 Invoke-StellarButton 'Item Playroom'
 Invoke-StellarButton 'Task Manager'
+$watch=[Diagnostics.Stopwatch]::StartNew()
+$flags=[Reflection.BindingFlags]'Instance,NonPublic'
+$history=$window.GetType().GetField('usage',$flags).GetValue($window)
+while ($history.Count -lt 2 -and $watch.Elapsed.TotalSeconds -lt 8) {
+    Start-Sleep -Milliseconds 100
+    $window.Dispatcher.Invoke([Action]{},[Windows.Threading.DispatcherPriority]::ApplicationIdle)
+}
+if ($history.Count -lt 2 -or $window.GetType().GetField('allocations',$flags).GetValue($window).Count -lt 2) {
+    throw 'Task Manager failed to sample its host.'
+}
+Write-Output 'PASS live CPU and private memory histories updated twice'
 Test-StellarPaint 'Tasks'
 Invoke-StellarButton 'Manage Explorer'
 Invoke-StellarButton 'Manage Explorer'
@@ -83,7 +94,6 @@ Invoke-StellarButton 'Minimize Task Manager'
 Invoke-StellarButton 'Close Explorer'
 Invoke-StellarButton 'Personalize'
 foreach ($tag in 'Edge','Align','Density','Petals','First Play','Menu first') { Invoke-StellarButton $tag }
-$flags=[Reflection.BindingFlags]'Instance,NonPublic'
 $move=$window.GetType().GetMethod('MoveIcon',$flags)
 [void]$move.Invoke($window,[object[]]@('Library',([int]1)))
 $window.Width=780
