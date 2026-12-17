@@ -189,20 +189,24 @@ namespace Stellar {
             toast.IsHitTestVisible=false; toast.Visibility=Visibility.Collapsed;
             scene.Children.Add(toast); hide.Tick+=delegate { toast.Visibility=Visibility.Collapsed;hide.Stop(); };
             tick.Tick+=delegate {
-                Clock();
-                if(sample!=null && IsShown(Tasks)) sample();
+                if(!Running)return;
+                Clock();CheckDay();
+                if(IsActive && WindowState!=WindowState.Minimized && ++refreshTicks>=10){refreshTicks=0;ReadStatus();}
+                if(IsActive && WindowState!=WindowState.Minimized && sample!=null && IsShown(Tasks)) sample();
                 if(!resting && !prefs.Still && !prefs.Continuous && activity.Elapsed.TotalSeconds>=12) {
                     resting=true;Motion();
                 }
             };
-            Loaded+=delegate { Clock();tick.Start();Motion(); if(prefs.MenuFirst || previewStart) Menu(true);
+            Loaded+=delegate { UpdateActivity(); if(prefs.MenuFirst || previewStart) Menu(true);
                 if(store.Blocked) Notice("Saved layout needs review. Original file left untouched."); };
-            Activated+=delegate {activity.Restart();resting=false;Motion();};
+            Activated+=delegate {activity.Restart();resting=false;Motion();
+                if(Running && (DateTime.Now-readings.At).TotalSeconds>10)ReadStatus();};
             PreviewMouseMove+=delegate {Wake();};
-            PreviewMouseDown+=delegate {Wake();};
+            PreviewMouseDown+=delegate {if(quiet)toast.Visibility=Visibility.Collapsed;Wake();};
             PreviewMouseWheel+=delegate {Wake();};
             Deactivated+=delegate {Motion();};
-            StateChanged+=delegate {Motion();};
+            StateChanged+=delegate {UpdateActivity();};
+            IsVisibleChanged+=delegate {UpdateActivity();};
             scene.SizeChanged+=delegate { Motion(); };
             windows.SizeChanged+=delegate {
                 foreach(string name in frames.Keys)Fit(name);
@@ -215,21 +219,45 @@ namespace Stellar {
             };
             scene.MouseLeftButtonDown+=(s,e)=>{if(e.OriginalSource==scene || e.OriginalSource==icons)Menu(false);};
             PreviewKeyDown+=(s,e)=>{if(e.Key==System.Windows.Input.Key.F5){e.Handled=true;ReloadShortcuts();}};
-            Closed+=delegate { tick.Stop();hide.Stop();Landscape.Petals(petals,false); };
-            PreviewKeyDown+=(sender,e)=>{Wake();if(e.Key==System.Windows.Input.Key.Escape){Menu(false);e.Handled=true;}};
+            Closed+=delegate { closed=true;tick.Stop();hide.Stop();Landscape.Petals(petals,false); };
+            PreviewKeyDown+=(sender,e)=>{Wake();if(Shortcut(e.Key,Keyboard.Modifiers))e.Handled=true;};
             windows.MouseDown+=delegate {Menu(false);};
             Redraw();
         }
 
-        void Clock() { clock.Text=DateTime.Now.ToString("ddd, MMM d    h:mm tt"); }
+        bool quiet;
+        bool Running {get{return !closed && !quiet && IsLoaded && IsVisible && WindowState!=WindowState.Minimized;}}
+        void UpdateActivity(){
+            if(Running){
+                if(!tick.IsEnabled){
+                    activity.Restart();resting=false;refreshTicks=0;
+                    Clock();CheckDay();ReadStatus();tick.Start();
+                    if(IsShown(Tasks))Fill(Tasks);
+                }
+            } else {
+                tick.Stop();hide.Stop();toast.Visibility=Visibility.Collapsed;sample=null;
+                foreach(var f in frames.Values)f.BeginAnimation(OpacityProperty,null);
+                start.BeginAnimation(OpacityProperty,null);
+            }
+            Motion();
+        }
+        void ToggleQuiet(){
+            quiet=!quiet;
+            Menu(false);UpdateActivity();
+            if(quiet && IsShown(Tasks))Fill(Tasks);
+            if(IsShown(SettingsPanel))Fill(SettingsPanel);
+            Bar();
+        }
+        void Clock() { clock.Text=DateTime.Now.ToString("h:mm tt\nddd, MMM d"); }
         void Notice(string message) {
-            status.Text=message;toast.Visibility=Visibility.Visible;hide.Stop();hide.Start();
+            status.Text=message;toast.Visibility=Visibility.Visible;hide.Stop();if(Running)hide.Start();
         }
         void Wake() {
+            if(quiet)return;
             activity.Restart();
             if(resting) {resting=false;Motion();}
         }
-        void Motion() { Landscape.Petals(petals,IsActive && WindowState!=WindowState.Minimized && !prefs.Still && !resting); }
+        void Motion() { Landscape.Petals(petals,Running && CanAnimate && IsActive && !prefs.Still && !resting); }
         internal void Redraw() {
             int sceneStyle=prefs.Theme+(Night?3:0)+(Depth?6:0);
             if(drawn!=sceneStyle) {drawn=sceneStyle;sky=Landscape.Sky(prefs.Theme,Night,Depth);}
@@ -307,7 +335,7 @@ namespace Stellar {
                 b.ToolTip=Hint(app.Label+"  \u00b7  Drag to arrange"); b.Padding=new Thickness(1);
                 b.Background=Brushes.Transparent; b.VerticalAlignment=VerticalAlignment.Center;
                 DragIcon(b,app);
-                b.PreviewMouseRightButtonDown+=(o,e)=>{Pin(app);e.Handled=true;};
+                TileMenu(b,app);
                 icons.Children.Add(b);
             }
             PlaceIcons();
@@ -325,9 +353,7 @@ namespace Stellar {
         void Bar() {
             var bar=new DockPanel();
             var right=Row();
-            if(clock.Parent!=null) ((Panel)clock.Parent).Children.Remove(clock);
-            clock.FontSize=12;clock.Margin=new Thickness(6,0,6,0);
-            right.Children.Add(clock);
+            Tray(right);
             right.Children.Add(Landscape.Flower(22,Accent));
             DockPanel.SetDock(right,Dock.Right);bar.Children.Add(right);
             var row=Row();
@@ -345,19 +371,21 @@ namespace Stellar {
             foreach(string label in prefs.Pins[active.Name]) {
                 var item=active.Apps.Single(a=>a.Label==label);
                 var b=Btn("Pinned "+label,Badge(item,29),()=>Preview(item),IsShown("App") && preview==item);
-                b.Padding=new Thickness(2);b.ToolTip=Hint(label+"  \u00b7  Right-click to unpin");
-                b.PreviewMouseRightButtonDown+=(o,e)=>{Pin(item);e.Handled=true;};row.Children.Add(b);
+                b.Padding=new Thickness(2);b.ToolTip=Hint(label+"  \u00b7  Right-click for options");
+                TileMenu(b,item);row.Children.Add(b);
             }
             if(frames.ContainsKey("App")){
                 var restore=Btn("App window",Glyph("\uE8A7"),()=>Toggle("App"),IsShown("App"));
                 restore.ToolTip=Hint("Preview window");row.Children.Add(restore);
             }
-            bar.Children.Add(row);Frame(dock,"Taskbar",bar);
+            bar.Children.Add(new Viewbox {Child=row,Stretch=Stretch.Uniform,StretchDirection=StretchDirection.DownOnly,
+                HorizontalAlignment=row.HorizontalAlignment});Frame(dock,"Taskbar",bar);
         }
         internal void Choose(Space space) {
             active=space;Menu(false);ClosePanel("App");currentFolder="Home";Redraw();
         }
         internal void Menu(bool show) {
+            bool entering=start.Visibility!=Visibility.Visible;
             start.Visibility=show?Visibility.Visible:Visibility.Collapsed;
             if(!show)return;
             var panel=new StackPanel();
@@ -369,7 +397,7 @@ namespace Stellar {
             }
             panel.Children.Add(spaces);
             var quick=new WrapPanel();
-            foreach(string title in new[]{Files,Tasks,Options}){
+            foreach(string title in new[]{Files,Tasks,SettingsPanel,Options}){
                 string name=title;var b=Btn("Start "+name,name,()=>Open(name));b.Padding=new Thickness(6,3,6,3);quick.Children.Add(b);
             }
             panel.Children.Add(quick);
@@ -392,6 +420,7 @@ namespace Stellar {
             var inside=new Border {Child=page,Padding=new Thickness(prefs.Flowers?12:6,4,6,4)};
             Frame(start,StartPanel,Decorate(StartPanel,inside,picture));
             Grips(StartPanel);
+            if(entering)EnterPanel(start);
         }
 
         internal bool IsShown(string key){return frames.ContainsKey(key)&&frames[key].Visibility==Visibility.Visible;}
@@ -400,18 +429,22 @@ namespace Stellar {
             else Open(name);
         }
         void Minimize(string name) {
+            if(name==Tasks)sample=null;
             frames[name].Visibility=Visibility.Collapsed;Bar();RefreshTasks();
         }
         internal void ClosePanel(string name) {
             if(!frames.ContainsKey(name))return;
             windows.Children.Remove(frames[name]);frames.Remove(name);
             if(name==Tasks) sample=null;
+            if(name==SettingsPanel){checkedAt=null;wifiLink=null;}
             if(name==Options)confirm=false;
             Bar(); RefreshTasks();
         }
         DeskItem preview;
         void Preview(DeskItem item){preview=item;Open("App");}
         internal void Open(string name) {
+            if(name==Dates)CheckDay();
+            bool entering=!IsShown(name);
             Menu(false);
             Border f;
             if(!frames.TryGetValue(name,out f)){
@@ -421,6 +454,7 @@ namespace Stellar {
             }
             f.Visibility=Visibility.Visible;Panel.SetZIndex(f,++front);
             Fill(name); Bar(); if(name!=Tasks) RefreshTasks();
+            if(entering)EnterPanel(f);
         }
 
         void Fill(string name) {
@@ -437,6 +471,8 @@ namespace Stellar {
             DockPanel.SetDock(title,Dock.Top);page.Children.Add(title);
             var body=new StackPanel {Margin=new Thickness(12,10,12,6)};
             if(name==Options) Customize(body);
+            if(name==SettingsPanel)SystemPage(body);
+            if(name==Dates)MonthPage(body);
             if(name==Files) Explore(body);
             if(name==Tasks) Monitor(body);
             if(name=="App") {
@@ -448,6 +484,7 @@ namespace Stellar {
                 var pin=Btn("Change pin",prefs.Pins[active.Name].Contains(preview.Label)?"Unpin from taskbar":"Pin to taskbar",
                     ()=>{Pin(preview);Fill("App");},true);
                 pin.HorizontalAlignment=HorizontalAlignment.Center;body.Children.Add(pin);
+                if(preview.Label=="Documents")WindowsLinks(body,true);
             }
             var decorated=Decorate(name,Scroll(body),picture);
             if(picture!=null) decorated.Margin=new Thickness(0,7,0,0);
@@ -485,6 +522,7 @@ namespace Stellar {
                 else if(prefs.Continuous) prefs.Continuous=false;
                 else prefs.Still=true;
                 resting=false;activity.Restart();Motion();Fill(Options);
+                if(frames.ContainsKey(SettingsPanel))Fill(SettingsPanel);
             }));
             body.Children.Add(choices);
             Section(body,"When Stellar opens");
@@ -518,6 +556,8 @@ namespace Stellar {
 
         void Go(string folder) { currentFolder=folder;Fill(Files); }
         void Explore(Panel body) {
+            WindowsLinks(body,true);
+            Section(body,"Stellar collections   \u00b7   Preview");
             var tabs=new WrapPanel();
             foreach(string entry in new[]{"Home","Apps","Wallpapers"}) {
                 string name=entry;
@@ -572,7 +612,6 @@ namespace Stellar {
                 main.Children.Add(favorites);
             }
             split.Children.Add(main);body.Children.Add(split);
-            Section(body,"Stellar folders only   \u00b7   Preview");
         }
         Button FolderTile(string name,FrameworkElement icon,Action click) {
             var stack=listMode?Row():new StackPanel();
@@ -584,7 +623,7 @@ namespace Stellar {
             var b=Btn("Item "+name,stack,click);b.ToolTip=Hint(name);b.Background=B(Night?"#BE40304E":"#AAFFF1F8");return b;
         }
 
-        void RefreshTasks() { if(frames.ContainsKey(Tasks)) Fill(Tasks); }
+        void RefreshTasks() { if(IsShown(Tasks)) Fill(Tasks); }
         readonly List<double> usage=new List<double>(), allocations=new List<double>();
         void Chart(System.Windows.Shapes.Polyline graph,List<double> data,double value,double ceiling) {
             data.Add(value);
@@ -597,7 +636,7 @@ namespace Stellar {
             }
             graph.Points=points;
         }
-        void Monitor(Panel body) {
+        void MonitorCards(Panel body) {
             Section(body,"Stellar host   \u00b7   Live process readings");
             var metrics=new UniformGrid {Columns=2,Rows=1};
             var cpu=Text("Sampling...",21,true);var memory=Text("",21,true);
@@ -633,6 +672,10 @@ namespace Stellar {
                     last=now;span.Restart();
                 }
             };
+        }
+        void Monitor(Panel body){
+            if(Running && IsShown(Tasks))MonitorCards(body);
+            else {sample=null;Section(body,"Stellar host   \u00b7   Sampling paused");}
             Section(body,"Preview windows");
             foreach(string key in frames.Keys.ToArray()) {
                 string id=key;

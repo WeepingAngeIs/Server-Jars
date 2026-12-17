@@ -42,6 +42,7 @@ namespace Stellar {
         public bool MenuFirst {get;set;}
         public bool Compact {get;set;}
         public bool Still {get;set;}
+        public bool ReduceMotion {get;set;}
         public bool Continuous {get;set;}
         public string First {get;set;}
         public Dictionary<string,int> Cells {get;set;}

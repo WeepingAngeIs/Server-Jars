@@ -40,7 +40,7 @@ namespace Stellar {
                 box=saved.Maximized?area:Limited(name,new Rect(saved.X,saved.Y,saved.W,saved.H));
             } else {
                 double w=(double)f.Tag;
-                double h=name==StartPanel?534:name==Options?524:474;
+                double h=name==StartPanel?534:name==SettingsPanel?566:name==Options||name==Dates||name==Files?524:474;
                 int index=frames.Keys.ToList().IndexOf(name);
                 double x=name==StartPanel?(prefs.Flowers?44:20):(windows.ActualWidth-w)/2+index*18;
                 double edge=prefs.Flowers?40:4;
@@ -137,10 +137,19 @@ namespace Stellar {
         }
 
         ContextMenu desktopMenu;
-        void OpenDesktopMenu() {
-            Menu(false);
+        void TileMenu(Button button,DeskItem app){
             var menu=PopupMenu();
-            desktopMenu=menu;
+            button.ContextMenu=menu;
+            menu.Opened+=delegate {
+                menu.Items.Clear();
+                Entry(menu,"Open preview",()=>Preview(app),false);
+                if(app.Label=="Documents")Entry(menu,"Open in File Explorer",()=>Native("Documents"),false);
+                bool pinned=prefs.Pins[active.Name].Contains(app.Label);
+                Entry(menu,pinned?"Unpin from taskbar":"Pin to taskbar",()=>Pin(app),false);
+            };
+        }
+        ContextMenu DesktopCommands() {
+            var menu=PopupMenu();
             var view=new MenuItem {Header="View",Foreground=B(ink),Background=B(Surface)};
             menu.Items.Add(view);
             foreach(string size in new[]{"Small","Medium","Large"}) {
@@ -155,8 +164,18 @@ namespace Stellar {
             },!prefs.Free,view);
             Entry(menu,"Refresh",ReloadShortcuts,false);
             menu.Items.Add(Divider());
+            Entry(menu,"Explorer",()=>Open(Files),false);
+            Entry(menu,"Recycle Bin",()=>Native("Recycle Bin"),false);
+            Entry(menu,"Settings",()=>Open(SettingsPanel),false);
+            Entry(menu,quiet?"Resume Stellar":"Quiet mode",ToggleQuiet,quiet);
             Entry(menu,"Personalize",()=>Open(Options),false);
             Entry(menu,"Save layout",()=>Persist(false),false);
+            return menu;
+        }
+        void OpenDesktopMenu() {
+            Menu(false);
+            var menu=DesktopCommands();
+            desktopMenu=menu;
             menu.PlacementTarget=scene;menu.Placement=PlacementMode.MousePoint;menu.IsOpen=true;
         }
         void ReloadShortcuts() {

@@ -2,15 +2,26 @@
 
 ## Desktop
 
-Open **Desktop.cmd** in a local, writable copy of this folder. It starts a regular Windows PowerShell 5.1 desktop window with the built-in WPF libraries. No installer or credentials are required by Stellar. The separate **Open.cmd** launcher below opens real applications. Desktop.cmd uses display names and opens preview cards only.
+Open **Desktop.cmd** in a local, writable copy of this folder. It starts a regular Windows PowerShell 5.1 desktop window with the built-in WPF libraries. No installer or credentials are required by Stellar. Game and app cards stay in preview. The separate **Open.cmd** launcher below opens real applications. Buttons labeled for Windows can open Windows Settings or File Explorer.
+
+### Everyday controls
+
+Use **Quiet** on the taskbar, Settings, or **Ctrl+Shift+Q** to pause the clock, automatic status refresh, host charts, petals and opening fades. The calendar and manual **Refresh status** remain available. **Resume** restores live operation. Quiet is temporary and does not change the saved appearance. Hiding or minimizing the desktop also stops its periodic timer.
+
+See the [Windows compatibility and performance checklist](Benchmarks.md) for separate desktop, system and gameplay checks.
+
+- Select the network and battery area, choose **Start → Settings**, or press **Ctrl+I**. Network availability and Wi-Fi association are separate Windows readings. Local only means Windows reports a connection without internet. Offline means no connection reported. Missing readings show Unknown. Battery percentage and power source are separate. A missing adapter disables the Wi-Fi shortcut. Refresh status manually or wait about 20 seconds while active. Stellar does not poll websites or store these readings.
+- The Windows Settings buttons request native pages. A sent request cannot confirm that a page opened. If Windows declines a request, use the fallback in the message. Changes you make inside native Windows windows are outside Stellar.
+- Choose the clock or **Ctrl+K** for the calendar. Browse months, select a day, or use **Today**. This is a date viewer without appointments or sync. **Ctrl+Space** toggles Start. **Escape** dismisses Start or the frontmost Settings or Calendar panel.
+- In **Explorer** or **Ctrl+E**, the top section opens Documents, Downloads, Pictures, This PC or Recycle Bin through Windows. Stellar does not list their contents, delete files or empty the bin. The collections below are local previews with grid and list views. Wallpapers change the garden theme.
+- **Settings → Reduce motion** or **Ctrl+Shift+M** pauses petals and opening fades. With reduced motion off, Stellar follows the Windows animation preference. Save layout to remember this option.
 
 - Right-click a blank part of the Stellar desktop. Under **View**, choose **Small icons**, **Medium icons**, **Large icons** or **Align to grid**. Drag to an empty cell to move a tile, or drop onto an occupied cell to swap. Turn alignment off to place tiles freely. Turning it back on snaps them to the grid. Each space keeps its own arrangement and up to six pins.
 - **Refresh** or **F5** rereads the Stellar shortcut catalog (Desktop.local.json or the example). Existing space and tile names keep their locations and pins. New names take free slots. A malformed catalog leaves the current desktop intact. Refresh never scans Windows desktop folders. Right-click a tile to pin or unpin it.
 - Use the flower button for Start. Choose a space, switch between preview apps or open a workspace tool. Escape dismisses Start. Drag a title strip to move Start or a preview window. Pull an edge or corner to resize. Double-click the title or use the square button to maximize or restore. Minimized windows return through their taskbar buttons. Use the flower button to reopen Start.
 - **Save layout** on the desktop menu remembers the current icon settings and the positions, sizes and maximize choices of adjusted panels. Reopening a panel restores its saved bounds within the available workspace. The ornaments follow the edges and the Stellar taskbar stays accessible. Closing without saving discards changes.
-- Explorer shows virtual folders with grid and list views. Wallpapers change the garden theme. It does not scan personal folders.
-- Task Manager measures the preview host process, including PowerShell. Its buttons affect preview windows only. The clock and process readings refresh every two seconds. Petals pause when the window is inactive or minimized.
-- Choose **Arrange** to change the garden, taskbar edge and alignment, icon size, petal motion, first space and whether Start opens with Stellar. This never registers a Windows startup item. Petals auto rests after about 12 seconds without input. Click the setting to cycle through off, continuous while active and auto.
+- Task Manager measures the preview host process, including PowerShell. Its buttons affect preview windows only. The clock refreshes every two seconds. Process readings refresh while the panel is visible and Stellar is active. Petals pause when the window is inactive or minimized.
+- Choose **Arrange** to change the garden, taskbar edge and alignment, icon size, petal motion, first space and whether Start opens with Stellar. This never registers a Windows startup item. Automatic petals rest after about 12 seconds without input. Click the setting to cycle through off, continuous while active and auto.
 - Changes are temporary until **Save layout** writes Desktop.layout.json beside the entry point. **Reset layout** followed by **Confirm reset** removes the saved layout and restores defaults. Closing without saving discards session changes. If a saved layout is unfamiliar, incompatible or externally edited, move it aside before starting a new layout.
 
 The sample catalog is Desktop.example.json. For a personal copy outside the repository, use Desktop.local.json with the same profile names and label structure. Up to eight spaces and 24 items per space are supported. No app paths, arguments or secrets are needed. Keep the catalog and saved layout private.

@@ -4,7 +4,7 @@ if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Use the isolated hosted job.' }
 $project = Split-Path $PSScriptRoot
 $stage = Join-Path $env:RUNNER_TEMP ('Stellar desktop ' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $stage | Out-Null
-foreach ($item in 'Desktop.cmd','Desktop.ps1','Workspace.Types.ps1','Workspace.cs','Landscape.cs','Layout.cs','Pictures.cs','Frames.cs','Interaction.cs','Desktop.example.json') {
+foreach ($item in 'Desktop.cmd','Desktop.ps1','Workspace.Types.ps1','Workspace.cs','Landscape.cs','Layout.cs','Pictures.cs','Frames.cs','Interaction.cs','Basics.cs','Desktop.example.json') {
     Copy-Item -LiteralPath (Join-Path $project $item) -Destination $stage
 }
 $layout = Join-Path $stage 'Desktop.layout.json'
@@ -549,7 +549,7 @@ if (!$child.CloseMainWindow() -or !$wrapper.WaitForExit(10000) -or $wrapper.Exit
     throw 'Desktop did not exit cleanly.'
 }
 
-if ((Get-FileHash -LiteralPath $example).Hash -ne $hash -or (Get-ChildItem -LiteralPath $stage -Force).Count -ne 10) {
+if ((Get-FileHash -LiteralPath $example).Hash -ne $hash -or (Get-ChildItem -LiteralPath $stage -Force).Count -ne 11) {
     throw 'Unexpected changes after clean desktop exit.'
 }
 Write-Output "PASS fresh Desktop.cmd to detected window $($watch.ElapsedMilliseconds) ms, shell private memory $privateMiB MiB, clean exit"

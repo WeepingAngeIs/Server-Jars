@@ -32,3 +32,6 @@ jobs:
       - name: Exercise the desktop and verify its real entry point
         shell: powershell
         run: ./Stellar/tests/DesktopChecks.ps1
+      - name: Compare normal, hidden and quiet desktop activity
+        shell: powershell
+        run: ./Stellar/tests/QuietChecks.ps1
