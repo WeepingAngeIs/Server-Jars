@@ -17,6 +17,8 @@ The sample catalog is Desktop.example.json. For a personal copy outside the repo
 
 ### Flowers and night mode
 
+When a panel needs scrolling, drag the flower on the slider, click an arrow or use the mouse wheel. The scrollbar, rounded tooltips and menu dividers follow the current colors. The scrollbar hides when the content fits.
+
 Use **Arrange → Appearance**. The moon or sun on the desktop also switches the whole Stellar preview between light and dark. Dark mode dims pictures and the garden without editing the files. The colors of Windows and other apps stay unchanged.
 
 - **Black borders** applies to every Stellar frame and clears individual border choices. Right-click a frame, the taskbar or the top toolbar for **Black border**, **Theme border** or **Match all borders**. Each app card has its own override within its space.

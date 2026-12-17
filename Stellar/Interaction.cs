@@ -117,14 +117,14 @@ namespace Stellar {
             var actions=Row();
             actions.Children.Add(PictureButton(name));
             var minimize=Btn("Minimize "+name,Glyph("\uE921",12),()=>{if(menu)Menu(false);else Minimize(name);});
-            minimize.ToolTip="Minimize";
+            minimize.ToolTip=Hint("Minimize");
             actions.Children.Add(minimize);
             var zoom=Btn((max?"Restore ":"Maximize ")+name,Glyph(max?"\uE923":"\uE922",12),()=>Zoom(name));
-            zoom.ToolTip=max?"Restore":"Maximize";
+            zoom.ToolTip=Hint(max?"Restore":"Maximize");
             actions.Children.Add(zoom);
             if(!menu) {
                 var close=Btn("Close "+name,Glyph("\uE8BB",12),()=>ClosePanel(name));
-                close.ToolTip="Close";actions.Children.Add(close);
+                close.ToolTip=Hint("Close");actions.Children.Add(close);
             }
             DockPanel.SetDock(actions,Dock.Right);line.Children.Add(actions);
             var move=new Grid {Margin=new Thickness(menu?0:10,0,0,0)};
@@ -147,14 +147,14 @@ namespace Stellar {
                 string value=size;
                 Entry(menu,size+" icons",()=>SetIconSize(value),IconSize==size,view);
             }
-            view.Items.Add(new Separator());
+            view.Items.Add(Divider());
             Entry(menu,"Align to grid",()=>{
                 prefs.Free=!prefs.Free;
                 if(!prefs.Free)prefs.Positions.Clear();
                 DrawGrid();
             },!prefs.Free,view);
             Entry(menu,"Refresh",ReloadShortcuts,false);
-            menu.Items.Add(new Separator());
+            menu.Items.Add(Divider());
             Entry(menu,"Personalize",()=>Open(Options),false);
             Entry(menu,"Save layout",()=>Persist(false),false);
             menu.PlacementTarget=scene;menu.Placement=PlacementMode.MousePoint;menu.IsOpen=true;

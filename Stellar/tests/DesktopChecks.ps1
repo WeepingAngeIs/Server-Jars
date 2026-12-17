@@ -445,6 +445,53 @@ $window.Close()
 if (Test-Path -LiteralPath $layout) {throw 'Interaction reset failed.'}
 Write-Output 'PASS blank desktop View submenu, three sizes, alignment, free and cell drops, refresh, invalid catalog, saved bounds and compact clamp'
 
+function Find-StellarScroller($node) {
+    if ($node -is [Windows.Controls.ScrollViewer]) { return $node }
+    $count=[Windows.Media.VisualTreeHelper]::GetChildrenCount($node)
+    for($i=0;$i -lt $count;$i++) {
+        $result=Find-StellarScroller ([Windows.Media.VisualTreeHelper]::GetChild($node,$i))
+        if ($result) {return $result}
+    }
+}
+$window=[Stellar.Workspace]::new($stage)
+$window.PreviewFrame($true)
+$window.Show()
+$window.Dispatcher.Invoke([Action]{},[Windows.Threading.DispatcherPriority]::ApplicationIdle)
+Invoke-StellarButton 'Start Personalize'
+Invoke-StellarDrag 'Resize Personalize S' 0 -195
+foreach ($mode in 'Night','Day') {
+    if ($mode -eq 'Day') {Invoke-StellarButton 'Night switch'}
+    $viewer=Find-StellarScroller (Get-StellarFrame 'Personalize')
+    $bar=$viewer.Template.FindName('PART_VerticalScrollBar',$viewer)
+    $track=$bar.Template.FindName('PART_Track',$bar)
+    $down=$bar.Template.FindName('Down',$bar)
+    $up=$bar.Template.FindName('Up',$bar)
+    if (!$bar.IsVisible -or !$track.Thumb.IsVisible -or !$down -or !$up -or
+        !$track.Thumb.Template.FindName('Charm',$track.Thumb)) {throw 'Missing floral scrollbar.'}
+    $nightRail=$viewer.Resources['RailTint'].Color.R -lt 90
+    if ($nightRail -ne ($mode -eq 'Night')) {throw 'Wrong rail palette.'}
+    $down.Command.Execute($null,$down)
+    $window.UpdateLayout()
+    if ($viewer.VerticalOffset -le 0) {throw 'Down arrow failed.'}
+    $up.Command.Execute($null,$up)
+    $window.UpdateLayout()
+    if ($viewer.VerticalOffset -ne 0) {throw 'Up arrow failed.'}
+    $wheel=[Windows.Input.MouseWheelEventArgs]::new([Windows.Input.Mouse]::PrimaryDevice,0,-120)
+    $wheel.RoutedEvent=[Windows.UIElement]::MouseWheelEvent
+    $viewer.RaiseEvent($wheel)
+    $window.UpdateLayout()
+    if ($viewer.VerticalOffset -le 0) {throw 'Wheel failed.'}
+    $viewer.ScrollToBottom()
+    $window.UpdateLayout()
+    if ($bar.Value -ne $bar.Maximum -or $viewer.VerticalOffset -ne $viewer.ScrollableHeight) {throw 'Scroll range mismatch.'}
+    Write-Output "PASS $mode floral scroll thumb, arrow commands, wheel and end of range"
+}
+Invoke-StellarButton 'Maximize Personalize'
+if ((Find-StellarScroller (Get-StellarFrame 'Personalize')).ComputedVerticalScrollBarVisibility -eq 'Visible') {
+    throw 'Unnecessary scrollbar after maximize.'
+}
+$window.Close()
+
 $other='{"Format":"unrelated"}'
 Set-Content -LiteralPath $layout -Value $other -NoNewline -Encoding ASCII
 $window=[Stellar.Workspace]::new($stage)

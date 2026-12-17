@@ -248,9 +248,40 @@ namespace Stellar {
             previewStart=true;
             Redraw();
         }
+        FrameworkElementFactory Bubble(FrameworkElementFactory child) {
+            var outer=new FrameworkElementFactory(typeof(Border));
+            outer.SetValue(Border.BackgroundProperty,B(Surface));
+            outer.SetValue(Border.BorderBrushProperty,B(Night?"#845B82":"#F2BAD3"));
+            outer.SetValue(Border.BorderThicknessProperty,new Thickness(1));
+            outer.SetValue(Border.PaddingProperty,new Thickness(6));
+            outer.SetValue(Border.CornerRadiusProperty,new CornerRadius(13));
+            outer.AppendChild(child);
+            return outer;
+        }
+        ToolTip Hint(string title) {
+            var line=Row();
+            line.Children.Add(Landscape.Flower(16,Accent));
+            line.Children.Add(Text("  "+title+" ",12,true));
+            return new ToolTip {Content=line,HasDropShadow=false,
+                Template=new ControlTemplate(typeof(ToolTip)){VisualTree=Bubble(new FrameworkElementFactory(typeof(ContentPresenter)))}};
+        }
+        Separator Divider() {
+            var line=new FrameworkElementFactory(typeof(Border));
+            line.SetValue(Border.BackgroundProperty,new LinearGradientBrush(B(Wash).Color,B(Accent).Color,0));
+            line.SetValue(HeightProperty,1.0);
+            line.SetValue(MarginProperty,new Thickness(9,4,9,4));
+            return new Separator {Template=new ControlTemplate(typeof(Separator)){VisualTree=line}};
+        }
         ContextMenu PopupMenu() {
-            return new ContextMenu { Background=B(Surface),Foreground=B(ink),BorderBrush=B(Wash),
+            var menu=new ContextMenu { Background=B(Surface),Foreground=B(ink),BorderBrush=B(Wash),
                 FontFamily=FontFamily,FontSize=14, Padding=new Thickness(5), MinWidth=226 };
+            var scroll=new FrameworkElementFactory(typeof(ScrollViewer));
+            scroll.SetValue(ScrollViewer.VerticalScrollBarVisibilityProperty,ScrollBarVisibility.Auto);
+            scroll.SetValue(ScrollViewer.HorizontalScrollBarVisibilityProperty,ScrollBarVisibility.Disabled);
+            scroll.AppendChild(new FrameworkElementFactory(typeof(ItemsPresenter)));
+            menu.Template=new ControlTemplate(typeof(ContextMenu)){VisualTree=Bubble(scroll)};
+            ScrollColors(menu.Resources);
+            return menu;
         }
         void Entry(ContextMenu menu,string title,Action action,bool on,MenuItem parent=null) {
             var item=new MenuItem { Header=title,IsChecked=on,Foreground=B(ink),Background=parent==null?Brushes.Transparent:B(Surface) };
@@ -280,7 +311,7 @@ namespace Stellar {
             Entry(menu,"Match all borders",()=>{prefs.Borders.Remove(key);Redraw();},!individual);
             Entry(menu,"Black border",()=>{prefs.Borders[key]=true;Redraw();},individual&&IsBlack(key));
             Entry(menu,"Theme border",()=>{prefs.Borders[key]=false;Redraw();},individual&&!IsBlack(key));
-            menu.Items.Add(new Separator());
+            menu.Items.Add(Divider());
             Entry(menu,"Save layout",()=>Persist(false),false);
             return menu;
         }

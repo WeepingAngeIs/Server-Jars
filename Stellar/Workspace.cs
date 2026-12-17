@@ -84,9 +84,82 @@ namespace Stellar {
         TextBlock Glyph(string value,double size=19) {
             var t=Text(value,size); t.FontFamily=new FontFamily("Segoe MDL2 Assets"); return t;
         }
-        static ScrollViewer Scroll(UIElement body) {
-            return new ScrollViewer { Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+        // Fixed WPF markup only. Theme colors are resources, never user-supplied markup.
+        static readonly ControlTemplate floralBar=(ControlTemplate)System.Windows.Markup.XamlReader.Parse(@"
+<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
+ xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='ScrollBar'>
+ <ControlTemplate.Resources>
+  <ControlTemplate x:Key='Arrow' TargetType='RepeatButton'>
+   <Border x:Name='Disc' CornerRadius='10' Background='{DynamicResource ButtonTint}' Margin='1'>
+    <Path Stroke='{DynamicResource ArrowInk}' StrokeThickness='1.9' StrokeStartLineCap='Round' StrokeEndLineCap='Round'
+     StrokeLineJoin='Round' Data='M0,4 L4,0 8,4' HorizontalAlignment='Center' VerticalAlignment='Center'/>
+   </Border>
+   <ControlTemplate.Triggers>
+    <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Disc' Property='Background' Value='{DynamicResource OverTint}'/></Trigger>
+    <Trigger Property='IsPressed' Value='True'><Setter TargetName='Disc' Property='Opacity' Value='.62'/></Trigger>
+   </ControlTemplate.Triggers>
+  </ControlTemplate>
+  <ControlTemplate x:Key='Rail' TargetType='RepeatButton'>
+   <Border Background='Transparent'/>
+  </ControlTemplate>
+ </ControlTemplate.Resources>
+ <Border Margin='1,3' CornerRadius='12' Background='{DynamicResource RailTint}' Padding='1'>
+  <Grid>
+   <Grid.RowDefinitions><RowDefinition Height='22'/><RowDefinition/><RowDefinition Height='22'/></Grid.RowDefinitions>
+   <RepeatButton x:Name='Up' Template='{StaticResource Arrow}' Command='ScrollBar.LineUpCommand' Focusable='False'
+      AutomationProperties.Name='Scroll up'/>
+   <Track x:Name='PART_Track' Grid.Row='1' Orientation='Vertical' IsDirectionReversed='True'>
+    <Track.DecreaseRepeatButton>
+     <RepeatButton Template='{StaticResource Rail}' Command='ScrollBar.PageUpCommand' Focusable='False' AutomationProperties.Name='Page up'/>
+    </Track.DecreaseRepeatButton>
+    <Track.Thumb>
+     <Thumb x:Name='Slider' Cursor='Hand' Focusable='False' AutomationProperties.Name='Scroll position'>
+      <Thumb.Template>
+       <ControlTemplate TargetType='Thumb'>
+        <Grid Background='Transparent' ClipToBounds='True'>
+         <Border x:Name='Stem' Margin='4,1' CornerRadius='8' Background='{DynamicResource StemTint}'/>
+         <Border x:Name='Charm' Width='20' Height='20' CornerRadius='10' BorderThickness='1'
+          BorderBrush='{DynamicResource RimTint}' Background='{DynamicResource ButtonTint}'>
+          <Image Width='16' Height='16' Source='{DynamicResource PetalImage}'/>
+         </Border>
+        </Grid>
+        <ControlTemplate.Triggers>
+         <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Stem' Property='Background' Value='{DynamicResource ArrowInk}'/></Trigger>
+         <Trigger Property='IsDragging' Value='True'><Setter TargetName='Charm' Property='Background' Value='{DynamicResource OverTint}'/></Trigger>
+        </ControlTemplate.Triggers>
+       </ControlTemplate>
+      </Thumb.Template>
+     </Thumb>
+    </Track.Thumb>
+    <Track.IncreaseRepeatButton>
+     <RepeatButton Template='{StaticResource Rail}' Command='ScrollBar.PageDownCommand' Focusable='False' AutomationProperties.Name='Page down'/>
+    </Track.IncreaseRepeatButton>
+   </Track>
+   <RepeatButton x:Name='Down' Grid.Row='2' Template='{StaticResource Arrow}' Command='ScrollBar.LineDownCommand'
+      RenderTransformOrigin='.5,.5' Focusable='False' AutomationProperties.Name='Scroll down'>
+    <RepeatButton.RenderTransform><RotateTransform Angle='180'/></RepeatButton.RenderTransform>
+   </RepeatButton>
+  </Grid>
+ </Border>
+</ControlTemplate>");
+        ScrollViewer Scroll(UIElement body) {
+            var viewer=new ScrollViewer { Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled };
+            ScrollColors(viewer.Resources);
+            return viewer;
+        }
+        void ScrollColors(ResourceDictionary resources) {
+            resources["RailTint"]=B(Night?"#B41B1428":"#D4FFF7FC");
+            resources["ButtonTint"]=B(Night?"#503652":"#FFE1EE");
+            resources["ArrowInk"]=B(Night?"#FFDEF3":"#713055");
+            resources["OverTint"]=B(Night?"#885178":"#FFB9D9");
+            resources["RimTint"]=B(Night?"#FFC4EA":"#FFFFFFFF");
+            resources["PetalImage"]=Landscape.Flower(16,Accent).Source;
+            resources["StemTint"]=new LinearGradientBrush(B(Accent).Color,B(Night?"#C593EC":"#EEAAD4").Color,90);
+            var style=new Style(typeof(ScrollBar));
+            style.Setters.Add(new Setter(WidthProperty,26.0));
+            style.Setters.Add(new Setter(Control.TemplateProperty,floralBar));
+            resources[typeof(ScrollBar)]=style;
         }
 
         public Workspace(string directory) {
@@ -176,7 +249,7 @@ namespace Stellar {
             row.Children.Add(Btn("Spaces",active.Name+"   \u2304",()=>Menu(true)));
             row.Children.Add(Btn("Arrange","Arrange",()=>Open(Options)));
             var night=Btn("Night switch",Glyph(Night?"\uE706":"\uE708",16),()=>{prefs.Night=!Night;Redraw();});
-            night.ToolTip=Night?"Use light mode":"Use dark mode";
+            night.ToolTip=Hint(Night?"Use light mode":"Use dark mode");
             row.Children.Add(night);
             header.Child=row;
             if(scene.Children.Count>5) scene.Children.RemoveAt(2);
@@ -231,7 +304,7 @@ namespace Stellar {
                 var label=Text(app.Label,12,true); label.Margin=new Thickness(4,0,4,0);
                 caption.Child=label;stack.Children.Add(caption);
                 var b=Btn("Open "+app.Label,stack,()=>Preview(app));
-                b.ToolTip=app.Label+"  \u00b7  Drag to arrange"; b.Padding=new Thickness(1);
+                b.ToolTip=Hint(app.Label+"  \u00b7  Drag to arrange"); b.Padding=new Thickness(1);
                 b.Background=Brushes.Transparent; b.VerticalAlignment=VerticalAlignment.Center;
                 DragIcon(b,app);
                 b.PreviewMouseRightButtonDown+=(o,e)=>{Pin(app);e.Handled=true;};
@@ -266,18 +339,18 @@ namespace Stellar {
                 string id=name;
                 var icon=id==Files?(UIElement)Landscape.Folder(29,Accent):Glyph(id==Tasks?"\uE9D9":"\uE713");
                 var button=Btn(id,icon,()=>Toggle(id),IsShown(id));
-                button.ToolTip=id;button.Padding=new Thickness(6,3,6,3);row.Children.Add(button);
+                button.ToolTip=Hint(id);button.Padding=new Thickness(6,3,6,3);row.Children.Add(button);
             }
             row.Children.Add(Landscape.Flower(15,"#EF9FB9"));
             foreach(string label in prefs.Pins[active.Name]) {
                 var item=active.Apps.Single(a=>a.Label==label);
                 var b=Btn("Pinned "+label,Badge(item,29),()=>Preview(item),IsShown("App") && preview==item);
-                b.Padding=new Thickness(2);b.ToolTip=label+"  \u00b7  Right-click to unpin";
+                b.Padding=new Thickness(2);b.ToolTip=Hint(label+"  \u00b7  Right-click to unpin");
                 b.PreviewMouseRightButtonDown+=(o,e)=>{Pin(item);e.Handled=true;};row.Children.Add(b);
             }
             if(frames.ContainsKey("App")){
                 var restore=Btn("App window",Glyph("\uE8A7"),()=>Toggle("App"),IsShown("App"));
-                restore.ToolTip="Preview window";row.Children.Add(restore);
+                restore.ToolTip=Hint("Preview window");row.Children.Add(restore);
             }
             bar.Children.Add(row);Frame(dock,"Taskbar",bar);
         }
@@ -508,7 +581,7 @@ namespace Stellar {
             var label=Text(name,13,true);label.Margin=new Thickness(5,5,5,4);
             label.MaxWidth=listMode?274:106;label.HorizontalAlignment=HorizontalAlignment.Center;
             stack.Children.Add(label);
-            var b=Btn("Item "+name,stack,click);b.ToolTip=name;b.Background=B(Night?"#BE40304E":"#AAFFF1F8");return b;
+            var b=Btn("Item "+name,stack,click);b.ToolTip=Hint(name);b.Background=B(Night?"#BE40304E":"#AAFFF1F8");return b;
         }
 
         void RefreshTasks() { if(frames.ContainsKey(Tasks)) Fill(Tasks); }

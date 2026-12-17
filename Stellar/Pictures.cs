@@ -99,7 +99,7 @@ namespace Stellar {
                 menu.Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom;
                 menu.IsOpen=true;
             });
-            b.ToolTip="Change this background";
+            b.ToolTip=Hint("Change this background");
             return b;
         }
 
@@ -119,24 +119,24 @@ namespace Stellar {
                 if(prefs.Pictures.ContainsKey(tab)) add("Use Explorer default",()=>{prefs.Pictures.Remove(tab);Redraw();},false);
             }
             if(p!=null && !String.IsNullOrEmpty(p.File)) {
-                menu.Items.Add(new Separator());
+                menu.Items.Add(Divider());
                 foreach(string name in new[]{"Left","Right","Fill","Fit"}){
                     string value=name;
                     add(name=="Left"?"Portrait on left":name=="Right"?"Portrait on right":name,
                         ()=>ChangeStyle(key,p,value,p.Strength),p.Mode==name);
                 }
-                menu.Items.Add(new Separator());
+                menu.Items.Add(Divider());
                 foreach(int n in new[]{40,70,100}){
                     int value=n;
                     add("Image strength   "+n+"%",()=>ChangeStyle(key,p,p.Mode,value),p.Strength==value);
                 }
-                menu.Items.Add(new Separator());
+                menu.Items.Add(Divider());
                 add("Use on all menus",()=>{prefs.Pictures.Clear();prefs.Pictures[Shared]=p;Redraw();},false);
                 add("Remove here",()=>{prefs.Pictures[key]=new Backdrop();Redraw();},false);
             }
             if(prefs.Pictures.ContainsKey(key))add("Use default",()=>{prefs.Pictures.Remove(key);Redraw();},false);
             if(prefs.Pictures.ContainsKey(Shared))add("Clear shared image",()=>{prefs.Pictures.Remove(Shared);Redraw();},false);
-            menu.Items.Add(new Separator());
+            menu.Items.Add(Divider());
             add("Save layout",()=>Persist(false),false);
             return menu;
         }
