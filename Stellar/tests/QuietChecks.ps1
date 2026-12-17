@@ -96,10 +96,11 @@ try {
     if($w.IsActive -or $w.Left -gt -10000){throw 'Expected a nonactive offscreen window.'}
     Invoke-QuietButton 'Start Task Manager'
     Invoke-QuietButton 'System status'
-    $null=[StellarObservation]::Measure($timer,$hide,2500)
+    $null=[StellarObservation]::Measure($timer,$hide,5000)
     Measure-QuietState 'normal-inactive' $false
     $w.Hide()
     Update-QuietLayout
+    $null=[StellarObservation]::Measure($timer,$hide,5000)
     Measure-QuietState 'hidden' (!$Baseline)
     if($Baseline){return}
     $w.Show()
@@ -123,7 +124,10 @@ try {
     Wait-QuietStatus
     if((Read-QuietField 'readings') -eq $old){throw 'Manual refresh failed.'}
     $w.Hide();$w.Show();Update-QuietLayout
+    # Keep the cost of restoring the visual tree separate from steady idle samples.
+    Write-Output ("quiet-transition "+[StellarObservation]::Measure($timer,$hide,5000))
     Measure-QuietState 'quiet-visible' $true
+    Measure-QuietState 'quiet-repeat' $true
     $used=Invoke-QuietMethod 'Shortcut' @([Windows.Input.Key]::Q,[Windows.Input.ModifierKeys]'Control+Shift')
     Wait-QuietStatus
     if(!$used -or !$timer.IsEnabled -or !(Read-QuietField 'sample') -or !$prefs.Night -or !$prefs.Flowers -or
@@ -132,6 +136,8 @@ try {
     Invoke-QuietButton 'Quiet mode'
     Wait-QuietStatus
     if(!$timer.IsEnabled -or (Read-QuietField 'quiet')){throw 'Taskbar resume failed.'}
+    $null=[StellarObservation]::Measure($timer,$hide,5000)
+    Measure-QuietState 'normal-resumed' $false
     if(Test-Path -LiteralPath (Join-Path $fixture 'Desktop.layout.json')){throw 'Unexpected persisted settings.'}
     Write-Output 'PASS quiet, manual refresh, calendar, monitor suspension, resume, intact session preferences'
 } finally { $w.Close() }
