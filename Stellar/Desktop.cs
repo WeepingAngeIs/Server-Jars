@@ -22,7 +22,7 @@ namespace Stellar {
             return b;
         }
 
-        static ProcessStartInfo Target(Tile tile) {
+        internal static ProcessStartInfo Target(Tile tile) {
             Session.CheckTile(tile);
             string target=tile.Target;
             switch(target) {
@@ -40,7 +40,7 @@ namespace Stellar {
             return info;
         }
 
-        static void Launch(ProcessStartInfo info) {
+        internal static void Launch(ProcessStartInfo info) {
             using (var process=Process.Start(info)) { }
         }
 

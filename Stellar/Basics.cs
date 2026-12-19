@@ -256,6 +256,7 @@ namespace Stellar {
             cards.Children.Add(Reading("\uE774","Network",out netTitle,out netSub));
             cards.Children.Add(Reading("\uE7E8","Battery",out powerTitle,out powerSub));
             body.Children.Add(cards);UpdateReadings();
+            ScaleControls(body);
             WindowsLinks(body,false);
             Section(body,"Stellar");
             var choices=new WrapPanel();
@@ -263,7 +264,7 @@ namespace Stellar {
             choices.Children.Add(Btn("Reduce motion",prefs.ReduceMotion?"\u2713  Reduce motion":"Reduce motion",ToggleMotion,prefs.ReduceMotion));
             choices.Children.Add(Btn("Save desktop","Save layout",()=>Persist(false)));
             body.Children.Add(choices);
-            var tip=Text(SystemParameters.ClientAreaAnimation?"Ctrl+E  Explorer     Ctrl+K  Calendar     Ctrl+I  Settings":"Windows animations are off. Stellar motion is paused.",12);
+            var tip=Text(SystemParameters.ClientAreaAnimation?"Ctrl+E  Explorer     Ctrl+K  Calendar     Ctrl+I  Settings\nCtrl+T  Task Manager     Ctrl+F  Find apps":"Windows animations are off. Stellar motion is paused.",12);
             tip.TextWrapping=TextWrapping.Wrap;tip.Margin=new Thickness(4,6,0,0);body.Children.Add(tip);
             var motion=Text(!CanAnimate?"Petals and window fades are paused.":prefs.Still?"Petals are off.":prefs.Continuous?
                 "Petals pause when you leave Stellar.":"Petals rest after 12 seconds of inactivity.",12);
@@ -331,6 +332,11 @@ namespace Stellar {
             if(quiet)toast.Visibility=Visibility.Collapsed;
             if(modifiers==(ModifierKeys.Control|ModifierKeys.Shift)&&key==System.Windows.Input.Key.Q){ToggleQuiet();return true;}
             if(modifiers==ModifierKeys.Control) {
+                if(key==System.Windows.Input.Key.F){Menu(true);UpdateLayout();appSearch.Focus();appSearch.SelectAll();return true;}
+                if(key==System.Windows.Input.Key.T){Open(Tasks);return true;}
+                if(key==System.Windows.Input.Key.D0||key==System.Windows.Input.Key.NumPad0){ChangeScale(100);return true;}
+                if(key==System.Windows.Input.Key.OemPlus||key==System.Windows.Input.Key.Add){StepScale(1);return true;}
+                if(key==System.Windows.Input.Key.OemMinus||key==System.Windows.Input.Key.Subtract){StepScale(-1);return true;}
                 if(key==System.Windows.Input.Key.Space){
                     Menu(!start.IsVisible);
                     if(start.IsVisible){UpdateLayout();start.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));}

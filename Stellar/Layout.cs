@@ -43,6 +43,7 @@ namespace Stellar {
         public bool Compact {get;set;}
         public bool Still {get;set;}
         public bool ReduceMotion {get;set;}
+        public int ScalePercent {get;set;}
         public bool Continuous {get;set;}
         public string First {get;set;}
         public Dictionary<string,int> Cells {get;set;}
@@ -117,7 +118,7 @@ namespace Stellar {
         }
 
         internal Layout Defaults() {
-            var d=new Layout { Format=Format, First=Spaces[0].Name, Pictures=new Dictionary<string,Backdrop>(),
+            var d=new Layout { Format=Format, ScalePercent=100, First=Spaces[0].Name, Pictures=new Dictionary<string,Backdrop>(),
                 Windows=new Dictionary<string,Placement>(),Positions=new Dictionary<string,Position>(),
                 Borders=new Dictionary<string,bool>(),
                 Cells=new Dictionary<string,int>(),Pins=new Dictionary<string,List<string>>() };
@@ -135,6 +136,7 @@ namespace Stellar {
                 Ordinary(file);
                 string raw=File.ReadAllText(file);
                 Layout x=json.Deserialize<Layout>(raw);
+                if(!new[]{90,100,110,125,150}.Contains(x.ScalePercent))x.ScalePercent=100;
                 if(x.Borders==null) x.Borders=new Dictionary<string,bool>();
                 if(x.Pictures==null) x.Pictures=new Dictionary<string,Backdrop>();
                 if(x.Windows==null)x.Windows=new Dictionary<string,Placement>();

@@ -67,7 +67,7 @@ namespace Stellar {
                 border.SetValue(Border.BorderBrushProperty,new LinearGradientBrush(B(Night?"#584060":"#FFFFFF").Color,B(Night?"#291930":"#40BE588B").Color,90));
             }
             var presenter=new FrameworkElementFactory(typeof(ContentPresenter));
-            presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty,HorizontalAlignment.Center);
+            presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty,new TemplateBindingExtension(Control.HorizontalContentAlignmentProperty));
             presenter.SetValue(FrameworkElement.VerticalAlignmentProperty,VerticalAlignment.Center);
             border.AppendChild(presenter);
             var template=new ControlTemplate(typeof(Button)){VisualTree=border};
@@ -163,6 +163,7 @@ namespace Stellar {
         }
 
         public Workspace(string directory) {
+            catalogFolder=directory;
             store=new LayoutFile(directory);
             prefs=store.Read();
             clock=Text("",16,true);status=Text("",13,true);
@@ -171,10 +172,14 @@ namespace Stellar {
             WindowStartupLocation=WindowStartupLocation.CenterScreen;
             Width=Math.Min(1120,SystemParameters.WorkArea.Width);
             Height=Math.Min(740,SystemParameters.WorkArea.Height);
-            MinWidth=760; MinHeight=540;
+            MinWidth=Math.Min(620,SystemParameters.WorkArea.Width);
+            MinHeight=Math.Min(450,SystemParameters.WorkArea.Height);
             FontFamily=new FontFamily("Segoe UI"); UseLayoutRounding=true;
             var root=new DockPanel();
-            Content=root;
+            var viewport=new Grid();
+            viewport.Children.Add(root);
+            Content=viewport;
+            viewport.SizeChanged+=delegate {ApplyScale();};
             dock.Margin=new Thickness(14,10,14,10);
             Shadow(dock);
             root.Children.Add(dock); root.Children.Add(scene);
@@ -259,6 +264,7 @@ namespace Stellar {
         }
         void Motion() { Landscape.Petals(petals,Running && CanAnimate && IsActive && !prefs.Still && !resting); }
         internal void Redraw() {
+            ApplyScale();
             int sceneStyle=prefs.Theme+(Night?3:0)+(Depth?6:0);
             if(drawn!=sceneStyle) {drawn=sceneStyle;sky=Landscape.Sky(prefs.Theme,Night,Depth);}
             ((Panel)Content).Background=sky;
@@ -351,15 +357,24 @@ namespace Stellar {
             if(frames.ContainsKey(Files) && currentFolder=="Home") Fill(Files);
         }
         void Bar() {
-            var bar=new DockPanel();
+            var bar=new FlexibleDock();
             var right=Row();
             Tray(right);
-            right.Children.Add(Landscape.Flower(22,Accent));
-            DockPanel.SetDock(right,Dock.Right);bar.Children.Add(right);
+            var ornament=Landscape.Flower(22,Accent);
+            right.Children.Add(ornament);
+            bar.Children.Add(new Viewbox {Child=right,Stretch=Stretch.Uniform,StretchDirection=StretchDirection.DownOnly});
             var row=Row();
             row.HorizontalAlignment=prefs.Left?HorizontalAlignment.Left:HorizontalAlignment.Center;
             var face=Row();face.Children.Add(Landscape.Flower(27,Accent));
-            face.Children.Add(Text(" Start",14,true));
+            var startLabel=Text(" Start",14,true);
+            face.Children.Add(startLabel);
+            var linkName=netLabel;
+            var glyph=netGlyph;
+            bar.Compact=small=>{
+                var visibility=small?Visibility.Collapsed:Visibility.Visible;
+                linkName.Visibility=ornament.Visibility=startLabel.Visibility=visibility;
+                glyph.Margin=new Thickness(0,0,small?6:0,0);
+            };
             row.Children.Add(Btn("Start",face,()=>Menu(!start.IsVisible),true));
             foreach(var name in new[]{Files,Tasks,Options}) {
                 string id=name;
@@ -401,18 +416,7 @@ namespace Stellar {
                 string name=title;var b=Btn("Start "+name,name,()=>Open(name));b.Padding=new Thickness(6,3,6,3);quick.Children.Add(b);
             }
             panel.Children.Add(quick);
-            var caption=Text(active.Name+"   /   Apps",14,true);
-            caption.Margin=new Thickness(5,14,0,6);panel.Children.Add(caption);
-            foreach(var a in active.Apps) {
-                var item=a;var line=new DockPanel();
-                bool pinned=prefs.Pins[active.Name].Contains(a.Label);
-                var pin=Btn("Pin "+a.Label,pinned?"Unpin":"Pin",()=>Pin(item),pinned);
-                DockPanel.SetDock(pin,Dock.Right);line.Children.Add(pin);
-                var content=Row();content.Children.Add(Badge(item,27));
-                var label=Text("   "+a.Label,13,true); label.MaxWidth=172;content.Children.Add(label);
-                var open=Btn("Menu "+a.Label,content,()=>Preview(item));
-                line.Children.Add(open);panel.Children.Add(line);
-            }
+            AppSearch(panel);
             var picture=ImageFor("Start");
             start.Tag=picture!=null && Portrait(PhotoStyle("Start"))?(prefs.Flowers?690.0:710.0):375.0;
             page.Children.Add(Scroll(panel));
@@ -460,7 +464,7 @@ namespace Stellar {
         void Fill(string name) {
             var f=frames[name];
             var picture=ImageFor(name);
-            double desired=(name==Files?682.0:name==Options?526.0:558.0)+
+            double desired=(name==Files?682.0:name==Tasks?676.0:name==Options?526.0:558.0)+
                 (picture!=null && Portrait(PhotoStyle(name))?318:0);
             f.Tag=desired;Fit(name);
             var page=new DockPanel();
@@ -476,11 +480,10 @@ namespace Stellar {
             if(name==Files) Explore(body);
             if(name==Tasks) Monitor(body);
             if(name=="App") {
-                var badge=Badge(preview,72);badge.Margin=new Thickness(0,40,0,14);
+                var badge=Badge(preview,64);badge.Margin=new Thickness(0,14,0,10);
                 body.Children.Add(badge);
                 var t=Text(preview.Label,24,true); t.HorizontalAlignment=HorizontalAlignment.Center;body.Children.Add(t);
-                t=Text("Preview only. This app has not been started."); t.HorizontalAlignment=HorizontalAlignment.Center;
-                t.Margin=new Thickness(0,8,0,22);body.Children.Add(t);
+                PlayControls(body);
                 var pin=Btn("Change pin",prefs.Pins[active.Name].Contains(preview.Label)?"Unpin from taskbar":"Pin to taskbar",
                     ()=>{Pin(preview);Fill("App");},true);
                 pin.HorizontalAlignment=HorizontalAlignment.Center;body.Children.Add(pin);
@@ -497,7 +500,7 @@ namespace Stellar {
             var t=Text(name,14,true);t.Margin=new Thickness(4,9,0,4);parent.Children.Add(t);
         }
         void Themes(Panel body) {
-            var group=new UniformGrid {Rows=1,Columns=3};
+            var group=new WrapPanel();
             for(int i=0;i<3;i++) {
                 int index=i;
                 var face=Row();face.Children.Add(Landscape.Flower(21,accents[i]));
@@ -535,7 +538,7 @@ namespace Stellar {
                 ()=>{prefs.MenuFirst=!prefs.MenuFirst;Fill(Options);},prefs.MenuFirst));
             body.Children.Add(group);
             Section(body,"Drag icons to move them. Right-click to pin or unpin.");
-            var save=Row();
+            var save=new WrapPanel();
             save.Children.Add(Btn("Save","Save layout",()=>Persist(false),true));
             save.Children.Add(Btn("Reset",confirm?"Confirm reset":"Reset layout",()=>{
                 if(confirm) Persist(true);else {confirm=true;Fill(Options);}
@@ -611,6 +614,11 @@ namespace Stellar {
                 }
                 main.Children.Add(favorites);
             }
+            main.SizeChanged+=delegate {
+                foreach(var tiles in main.Children.OfType<UniformGrid>()){
+                    tiles.Columns=listMode||main.ActualWidth<246?1:main.ActualWidth<390?2:3;
+                }
+            };
             split.Children.Add(main);body.Children.Add(split);
         }
         Button FolderTile(string name,FrameworkElement icon,Action click) {
@@ -625,58 +633,8 @@ namespace Stellar {
 
         void RefreshTasks() { if(IsShown(Tasks)) Fill(Tasks); }
         readonly List<double> usage=new List<double>(), allocations=new List<double>();
-        void Chart(System.Windows.Shapes.Polyline graph,List<double> data,double value,double ceiling) {
-            data.Add(value);
-            if(data.Count>40)data.RemoveAt(0);
-            var points=new PointCollection();
-            for(int i=0;i<40;i++) {
-                int index=data.Count-40+i;
-                double v=index<0 ? 0 : data[index];
-                points.Add(new Point(i*5,27-24*Math.Min(1,v/ceiling)));
-            }
-            graph.Points=points;
-        }
-        void MonitorCards(Panel body) {
-            Section(body,"Stellar host   \u00b7   Live process readings");
-            var metrics=new UniformGrid {Columns=2,Rows=1};
-            var cpu=Text("Sampling...",21,true);var memory=Text("",21,true);
-            var lines=new List<System.Windows.Shapes.Polyline>();
-            foreach(TextBlock number in new[]{cpu,memory}) {
-                var card=Box("#A8"+Wash.Substring(1),14,12);card.Margin=new Thickness(3);
-                if(Night)card.BorderBrush=B("#6D536E");
-                var stack=new StackPanel();
-                var heading=Row();heading.Children.Add(Landscape.Flower(16,Accent));
-                heading.Children.Add(Text(number==cpu?"  CPU share":"  Private memory",13,true));
-                var graph=new System.Windows.Shapes.Polyline { Height=30,Width=198,
-                    HorizontalAlignment=HorizontalAlignment.Left,Stroke=B(Accent),StrokeThickness=2,StrokeLineJoin=PenLineJoin.Round };
-                lines.Add(graph);
-                stack.Children.Add(heading);stack.Children.Add(number);stack.Children.Add(graph);
-                card.Child=stack;metrics.Children.Add(card);
-            }
-            body.Children.Add(metrics);
-            var span=Stopwatch.StartNew();
-            TimeSpan last;
-            using(var proc=Process.GetCurrentProcess()) {
-                last=proc.TotalProcessorTime;
-                memory.Text=(proc.PrivateMemorySize64/1048576d).ToString("0.0")+" MiB";
-            }
-            sample=delegate {
-                using(var proc=Process.GetCurrentProcess()) {
-                    TimeSpan now=proc.TotalProcessorTime;
-                    double used=100*(now-last).TotalMilliseconds/(Math.Max(1,span.Elapsed.TotalMilliseconds)*Environment.ProcessorCount);
-                    cpu.Text=Math.Min(100,Math.Max(0,used)).ToString("0.0")+" %";
-                    double mib=proc.PrivateMemorySize64/1048576d;
-                    memory.Text=mib.ToString("0.0")+" MiB";
-                    Chart(lines[0],usage,used,Math.Max(5,Math.Max(used,usage.DefaultIfEmpty().Max())));
-                    Chart(lines[1],allocations,mib,Math.Max(128,Math.Max(mib,allocations.DefaultIfEmpty().Max())));
-                    last=now;span.Restart();
-                }
-            };
-        }
-        void Monitor(Panel body){
-            if(Running && IsShown(Tasks))MonitorCards(body);
-            else {sample=null;Section(body,"Stellar host   \u00b7   Sampling paused");}
-            Section(body,"Preview windows");
+        void MonitorWindows(Panel body){
+            Section(body,"Stellar windows");
             foreach(string key in frames.Keys.ToArray()) {
                 string id=key;
                 var row=new DockPanel();
@@ -688,10 +646,14 @@ namespace Stellar {
                     });
                     DockPanel.SetDock(toggle,Dock.Right);row.Children.Add(toggle);
                 }
-                var title=Text("  "+(id=="App"?preview.Label:id)+(IsShown(id)?"   \u00b7   Open":"   \u00b7   Minimized"),13);
-                title.MinHeight=32;row.Children.Add(title);body.Children.Add(row);
+                var title=Text((id=="App"?preview.Label:id)+(IsShown(id)?"   \u00b7   Open":"   \u00b7   Minimized"),14,true);
+                title.Margin=new Thickness(8,4,4,4);title.TextWrapping=TextWrapping.Wrap;
+                title.MinHeight=30;row.Children.Add(title);
+                var strip=Box(Night?"#DB392C47":"#EDFFFFFF",12,1);
+                strip.BorderThickness=new Thickness(0);strip.Margin=new Thickness(3,2,3,2);
+                strip.Child=row;body.Children.Add(strip);
             }
-            var note=Text("Auto-scaled trends for this preview and its PowerShell host. Closing a preview window leaves Windows apps running.",12);
+            var note=Text("These controls only affect Stellar windows. Your Windows apps keep running.",13);
             note.TextWrapping=TextWrapping.Wrap;note.Margin=new Thickness(4,10,4,2);body.Children.Add(note);
         }
     }

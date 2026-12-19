@@ -89,9 +89,17 @@ namespace Stellar {
             prefs.Pictures[key]=new Backdrop {File=p.File,Mode=mode,Strength=strength}; Redraw();
         }
 
-        Button PictureButton(string window) {
+        Button PictureButton(string window,FrameworkElement titleBar) {
             Button b=null;
-            var label=Row();label.Children.Add(Glyph("\uEB9F",15));label.Children.Add(Text("  Picture",13,true));
+            var label=Row();
+            var caption=Text("  Picture",13,true);
+            label.Children.Add(Glyph("\uEB9F",15));label.Children.Add(caption);
+            // Keep the picture command available while freeing room for the
+            // title and drag target. Measure in WPF units after any zoom.
+            titleBar.SizeChanged+=delegate {
+                double threshold=window==StartPanel?300:window=="App"?462:378;
+                caption.Visibility=titleBar.ActualWidth<threshold?Visibility.Collapsed:Visibility.Visible;
+            };
             b=Btn("Picture "+window,label,()=>{
                 var menu=PictureMenu(window);
                 b.ContextMenu=menu;
@@ -105,6 +113,7 @@ namespace Stellar {
 
         ContextMenu PictureMenu(string window) {
             var menu=PopupMenu();
+            menu.MaxHeight=Math.Max(150,Math.Min(SystemParameters.WorkArea.Height,ActualHeight)-24);
             string key=PictureKey(window);
             var p=PhotoStyle(window);
             Action<string,Action,bool> add=(title,action,on)=>Entry(menu,title,action,on);
@@ -170,9 +179,16 @@ namespace Stellar {
                 Action adjust=delegate {
                     if(layer.ActualWidth<=0)return;
                     double width=layer.ActualWidth;
-                    double span=Math.Min(width,layer.ActualHeight*bitmap.PixelWidth/bitmap.PixelHeight);
-                    double space=Math.Min(width*.49,Math.Min(span,Math.Max(0,width-(name==Files?530:name=="Start"?285:425))));
-                    double edge=Math.Max(1-span/width,1-space/width-.036);
+                    double span=Math.Min(width,layer.ActualHeight*bitmap.Width/bitmap.Height);
+                    // First allocate readable space for controls. Where a
+                    // separate portrait is too narrow, keep the picture as a
+                    // softly tinted background under the full-width controls.
+                    double readable=name==Files||name==Tasks?550:name==StartPanel?340:435;
+                    double available=Math.Min(width*.49,Math.Min(span,Math.Max(0,width-readable)));
+                    double blend=Clamp(available/112,0,1);
+                    double space=Math.Floor(available*blend);
+                    double edge=Math.Max(1-span/width,1-space/width-.036*blend);
+                    shade.Opacity=.82+.18*blend;
                     shade.GradientStops[1].Offset=edge;
                     shade.GradientStops[2].Offset=edge+(1-edge)*.10;
                     shade.GradientStops[3].Offset=edge+(1-edge)*.34;

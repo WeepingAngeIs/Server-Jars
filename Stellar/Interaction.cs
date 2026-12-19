@@ -14,11 +14,14 @@ namespace Stellar {
         Border PanelFor(string name) {return name==StartPanel?start:frames[name];}
         double PaddingForFrames {get{return prefs.Flowers?40:0;}}
         Rect WorkArea() {
-            double pad=PaddingForFrames;
-            return new Rect(pad,pad,Math.Max(1,windows.ActualWidth-2*pad),Math.Max(1,windows.ActualHeight-2*pad));
+            double x=PaddingForFrames;
+            // Preserve tool access on very short work areas. Never save these
+            // display-only adjustments over a larger screen's placement.
+            double y=Math.Min(x,Math.Max(24,(windows.ActualHeight-238)/2));
+            return new Rect(x,y,Math.Max(1,windows.ActualWidth-2*x),Math.Max(1,windows.ActualHeight-2*y));
         }
         static double MinPanelWidth(string name) {
-            return name==Files?524:name==StartPanel?350:name==Tasks?498:438;
+            return name==Files?524:name==StartPanel?350:438;
         }
         Rect Limited(string name,Rect box) {
             var area=WorkArea();
@@ -40,10 +43,10 @@ namespace Stellar {
                 box=saved.Maximized?area:Limited(name,new Rect(saved.X,saved.Y,saved.W,saved.H));
             } else {
                 double w=(double)f.Tag;
-                double h=name==StartPanel?534:name==SettingsPanel?566:name==Options||name==Dates||name==Files?524:474;
+                double h=name==StartPanel?534:name==SettingsPanel||name==Tasks?566:name==Options||name==Dates||name==Files?524:474;
                 int index=frames.Keys.ToList().IndexOf(name);
                 double x=name==StartPanel?(prefs.Flowers?44:20):(windows.ActualWidth-w)/2+index*18;
-                double edge=prefs.Flowers?40:4;
+                double edge=prefs.Flowers?area.Top:4;
                 double y=name==StartPanel?(prefs.Top?edge:windows.ActualHeight-h-edge):(windows.ActualHeight-h)/2+index*13;
                 box=Limited(name,new Rect(x,y,w,h));
             }
@@ -115,7 +118,7 @@ namespace Stellar {
             bool menu=name==StartPanel,max=Maximized(name);
             var line=new DockPanel();
             var actions=Row();
-            actions.Children.Add(PictureButton(name));
+            actions.Children.Add(PictureButton(name,line));
             var minimize=Btn("Minimize "+name,Glyph("\uE921",12),()=>{if(menu)Menu(false);else Minimize(name);});
             minimize.ToolTip=Hint("Minimize");
             actions.Children.Add(minimize);
@@ -130,8 +133,11 @@ namespace Stellar {
             var move=new Grid {Margin=new Thickness(menu?0:10,0,0,0)};
             var label=new DockPanel {IsHitTestVisible=false};
             label.Children.Add(Landscape.Flower(menu?26:22,Accent));
-            label.Children.Add(Text("  "+(name=="App"?preview.Label:menu?"Stellar":name),menu?19:16,true));
-            move.Children.Add(label);move.Children.Add(Handle(name,"Move",max?Cursors.Arrow:Cursors.SizeAll));
+            string title=name=="App"?preview.Label:menu?"Stellar":name;
+            label.Children.Add(Text("  "+title,menu?19:16,true));
+            var handle=Handle(name,"Move",max?Cursors.Arrow:Cursors.SizeAll);
+            if(name=="App")handle.ToolTip=Hint(title);
+            move.Children.Add(label);move.Children.Add(handle);
             line.Children.Add(move);
             return line;
         }
@@ -197,22 +203,37 @@ namespace Stellar {
             if(frames.ContainsKey(Options))Fill(Options);
         }
         void PlaceIcons() {
+            // A wrapped taskbar leaves fewer rows of pixels. Reclaim the
+            // decorative gaps around the grid while staying below the toolbar.
+            if(scene.ActualHeight>0)
+                icons.Margin=scene.ActualHeight<284?new Thickness(14,66,14,4):new Thickness(24,76,24,16);
             double width=icons.ActualWidth,height=icons.ActualHeight;
             if(width<1||height<1)return;
+            double cellWidth=Math.Floor(width/6),cellHeight=Math.Floor(height/4);
+            bool compact=cellHeight<76;
             foreach(Button button in icons.Children) {
                 string key=Key(((string)button.Tag).Substring(5));
                 int slot=prefs.Cells[key];
                 Position point;
                 bool free=prefs.Free && prefs.Positions.ContainsKey(key);
                 point=free?prefs.Positions[key]:new Position{X=(slot/4+.5)/6,Y=(slot%4+.5)/4};
-                button.MaxWidth=Math.Max(34,width/6-3);
-                button.MaxHeight=Math.Max(34,height/4-2);
+                // Canvas measures children without constraints. Reserve the
+                // actual label and margins before sizing the icon in its cell.
+                double gap=compact?1:3;
+                button.Margin=new Thickness(gap);
+                button.MaxWidth=Math.Max(34,cellWidth-2*gap);
+                button.MaxHeight=Math.Max(1,cellHeight-2*gap);
+                button.MinHeight=Math.Min(33,button.MaxHeight);
                 var stack=(StackPanel)button.Content;
                 var badge=(Border)stack.Children[0];
+                var caption=(Border)stack.Children[1];
+                caption.Margin=new Thickness(0,compact?2:6,0,0);
+                caption.Padding=new Thickness(compact?1:3);
+                caption.Measure(new Size(button.MaxWidth-2,Double.PositiveInfinity));
                 double desired=prefs.Compact?32:prefs.Large?62:46;
-                double side=Math.Max(22,Math.Min(desired,height/4-36));
+                double side=Math.Max(12,Math.Min(desired,Math.Floor(button.MaxHeight-caption.DesiredSize.Height-3)));
                 badge.Width=badge.Height=side;
-                ((TextBlock)badge.Child).FontSize=side/2;
+                ((TextBlock)badge.Child).FontSize=Math.Max(9,side/2);
                 button.Measure(new Size(width/6,height/4));
                 double w=button.DesiredSize.Width,h=button.DesiredSize.Height;
                 Canvas.SetLeft(button,Clamp(point.X*width-w/2,0,width-w));

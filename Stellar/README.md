@@ -2,7 +2,14 @@
 
 ## Desktop
 
-Open **Desktop.cmd** in a local, writable copy of this folder. It starts a regular Windows PowerShell 5.1 desktop window with the built-in WPF libraries. No installer or credentials are required by Stellar. Game and app cards stay in preview. The separate **Open.cmd** launcher below opens real applications. Buttons labeled for Windows can open Windows Settings or File Explorer.
+Open **Desktop.cmd** from a trusted, writable local copy or use **Night.cmd** for dark floral frames. The app uses Windows PowerShell 5.1 and WPF in your existing Windows session. For optional per-user installation, read [Install and remove Stellar](Install.md). No Windows replacement or account is required.
+
+### Gaming and accessibility
+
+- Use **Ctrl+F** to search all spaces in Start. Enter or a click selects a card. Nothing starts until you explicitly choose **Launch** or **Launch quietly**. The second option pauses and minimizes Stellar after a successful request. A handoff does not confirm that a game has finished loading. Resume on the taskbar when finished.
+- Launch buttons require an exact profile and label match in your trusted local **Local.json**, using the launcher's supported manual application targets. Add display labels to **Desktop.local.json**. Only use your own reviewed files and shortcuts. Unmatched labels remain previews. Places use the separate Windows links. Each launch requests one app. Sign-in items and the separate launcher's automatic close preference do not apply here.
+- **Ctrl+T** opens Stellar Task Manager. **Overview** separates whole-PC CPU and physical RAM from Stellar host CPU and private memory. Charts show the last 40 readings. **Top processes → Read snapshot** measures one short interval on demand. Sort by CPU, working set or name, filter locally and clear the results. The list shows at most twelve matches and never closes Windows processes. Reading names can reveal private information on screen. No process list is saved.
+- Open **Settings → Interface size** for 90%, 100%, 110%, 125% or 150%. Use **Ctrl + plus**, **Ctrl + minus** or **Ctrl+0** to reset the size. Choose **Save layout** to remember it. Small windows limit the effective zoom to keep controls reachable. The taskbar can wrap, panels scroll, and portraits move behind the controls when space is tight.
 
 ### Everyday controls
 
@@ -20,7 +27,7 @@ See the [Windows compatibility and performance checklist](Benchmarks.md) for sep
 - **Refresh** or **F5** rereads the Stellar shortcut catalog (Desktop.local.json or the example). Existing space and tile names keep their locations and pins. New names take free slots. A malformed catalog leaves the current desktop intact. Refresh never scans Windows desktop folders. Right-click a tile to pin or unpin it.
 - Use the flower button for Start. Choose a space, switch between preview apps or open a workspace tool. Escape dismisses Start. Drag a title strip to move Start or a preview window. Pull an edge or corner to resize. Double-click the title or use the square button to maximize or restore. Minimized windows return through their taskbar buttons. Use the flower button to reopen Start.
 - **Save layout** on the desktop menu remembers the current icon settings and the positions, sizes and maximize choices of adjusted panels. Reopening a panel restores its saved bounds within the available workspace. The ornaments follow the edges and the Stellar taskbar stays accessible. Closing without saving discards changes.
-- Task Manager measures the preview host process, including PowerShell. Its buttons affect preview windows only. The clock refreshes every two seconds. Process readings refresh while the panel is visible and Stellar is active. Petals pause when the window is inactive or minimized.
+- The clock refreshes every two seconds. Task Manager overview readings refresh while the panel is visible and Stellar is active. Petals pause when the window is inactive or minimized.
 - Choose **Arrange** to change the garden, taskbar edge and alignment, icon size, petal motion, first space and whether Start opens with Stellar. This never registers a Windows startup item. Automatic petals rest after about 12 seconds without input. Click the setting to cycle through off, continuous while active and auto.
 - Changes are temporary until **Save layout** writes Desktop.layout.json beside the entry point. **Reset layout** followed by **Confirm reset** removes the saved layout and restores defaults. Closing without saving discards session changes. If a saved layout is unfamiliar, incompatible or externally edited, move it aside before starting a new layout.
 
@@ -48,7 +55,7 @@ Use **Picture → Choose image** in Start, Explorer, Task Manager, Personalize o
 
 ### Separate launcher
 
-A per-user launcher and reversible settings prototype for an existing official Windows installation. Explorer remains the shell. There is no installer, system image, service, scheduled task, driver package or download step.
+The separate launcher runs on an existing official Windows installation. Explorer remains the shell. The optional desktop installer does not add a service, scheduled task, driver or Windows image.
 
 ## Preview
 
