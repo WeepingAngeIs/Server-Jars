@@ -94,7 +94,10 @@ try{
     Write-Output 'PASS cross-space search, preview, changed route refusal, captured shortcut, failure, quiet minimize, resume and no route'
     Invoke-StellarClick 'Start'
     Invoke-StellarClick 'Space Everyday'
-    foreach($label in $labels[3..5]){Invoke-StellarMethod 'Pin' @(((Get-StellarField 'active').Apps | Where-Object Label -eq $label))}
+    Invoke-StellarClick 'Start'
+    foreach($label in $labels[3..5]){Invoke-StellarClick "Pin $label"}
+    Invoke-StellarClick 'Minimize Start'
+    if((Get-StellarField 'prefs').Pins['Everyday'].Count -ne 6){throw 'Six-pin fixture not ready'}
     Invoke-StellarClick 'Task Manager'
     Invoke-StellarClick 'Top processes'
     $names=[string[]]@('Studio','Demo game','Companion','Unknown')
