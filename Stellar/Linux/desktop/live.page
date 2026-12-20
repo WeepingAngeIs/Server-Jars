@@ -73,21 +73,15 @@ isSeparator=false
 
 [page][row-1]
 name=row-1
-isTitle=true
-heightMode=minimum
-Title=Applications
-
-[page][row-2]
-name=row-2
 isTitle=false
 heightMode=balanced
 
-[page][row-2][column-0]
+[page][row-1][column-0]
 name=column-0
 showBackground=true
 noMargins=true
 
-[page][row-2][column-0][section-0]
+[page][row-1][column-0][section-0]
 name=section-0
 face=Face-1004
 isSeparator=false
