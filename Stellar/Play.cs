@@ -70,11 +70,18 @@ namespace Stellar {
 
         // Only the exact profile and label from the local launcher catalog are eligible.
         // Validate the actual target at the user's request. Do not follow shortcuts here.
-        Tile FindLaunch(string space,string label) {
+        Settings ReadLauncher() {
             string config=Path.Combine(catalogFolder,"Local.json");
             if(!File.Exists(config) || new FileInfo(config).Length>65536)return null;
             var session=Session.ForUser(Path.Combine(catalogFolder,"Stellar.ps1"));
-            var profile=session.Read(config,false).Profiles.SingleOrDefault(p=>p.Name==space);
+            return session.Read(config,false);
+        }
+        Tile FindLaunch(string space,string label) {
+            return MatchLaunch(ReadLauncher(),space,label);
+        }
+        static Tile MatchLaunch(Settings catalog,string space,string label){
+            if(catalog==null)return null;
+            var profile=catalog.Profiles.SingleOrDefault(p=>p.Name==space);
             if(profile==null)return null;
             return profile.Apps.SingleOrDefault(t=>t.Label==label && !t.SignIn && !t.Target.StartsWith("@",StringComparison.Ordinal));
         }

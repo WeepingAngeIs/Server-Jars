@@ -102,6 +102,9 @@ namespace Stellar {
                 case "Wi-Fi":return "ms-settings:network-wifi";
                 case "Power":return "ms-settings:powersleep";
                 case "Sound":return "ms-settings:sound";
+                case "Volume mixer":return "ms-settings:apps-volume";
+                case "Game Mode":return "ms-settings:gaming-gamemode";
+                case "Graphics":return "ms-settings:display-advancedgraphics";
                 case "Display":return "ms-settings:display";
                 case "Date and time":return "ms-settings:dateandtime";
                 default:return null;
@@ -151,6 +154,7 @@ namespace Stellar {
             string glyph=name=="Recycle Bin"?"\uE74D":name=="This PC"?"\uE7F4":name=="Downloads"?"\uE896":
                 name=="Pictures"?"\uEB9F":name=="Documents"?"\uE8A5":name=="Network"?"\uE774":
                 name=="Wi-Fi"?"\uE701":name=="Sound"?"\uE767":name=="Display"?"\uE7F4":
+                name=="Volume mixer"?"\uE9E9":name=="Graphics"?"\uE7F4":name=="Game Mode"?"\uE7FC":
                 name=="Power"?"\uE7E8":name=="Date and time"?"\uE787":"\uE713";
             var row=Row();row.Children.Add(Glyph(glyph,15));row.Children.Add(Text("  "+name,13,true));
             var b=Btn("Windows "+name,row,()=>Native(name));
@@ -189,6 +193,7 @@ namespace Stellar {
             return readings.Network;
         }
         void UpdateReadings(){
+            RoomReadings();
             UpdateWifiLink();
             if(tray!=null && !quiet) {
                 netGlyph.Text=readings.Wifi=="Connected"?"\uE701":"\uE774";
@@ -261,6 +266,8 @@ namespace Stellar {
             Section(body,"Stellar");
             var choices=new WrapPanel();
             choices.Children.Add(Btn("Appearance settings","Personalize",()=>Open(Options)));
+            choices.Children.Add(Btn("Toggle photos",picturesHidden?"Show pictures":"Hide pictures",TogglePictures,picturesHidden));
+            choices.Children.Add(Btn("Keyboard shortcuts","Keyboard shortcuts",ShowRoomHelp));
             choices.Children.Add(Btn("Reduce motion",prefs.ReduceMotion?"\u2713  Reduce motion":"Reduce motion",ToggleMotion,prefs.ReduceMotion));
             choices.Children.Add(Btn("Save desktop","Save layout",()=>Persist(false)));
             body.Children.Add(choices);
@@ -330,8 +337,12 @@ namespace Stellar {
         }
         bool Shortcut(Key key,ModifierKeys modifiers) {
             if(quiet)toast.Visibility=Visibility.Collapsed;
+            if(WindowShortcut(key,modifiers))return true;
+            if(modifiers==ModifierKeys.None && key==System.Windows.Input.Key.F1){ShowRoomHelp();return true;}
+            if(modifiers==(ModifierKeys.Control|ModifierKeys.Shift)&&key==System.Windows.Input.Key.H){TogglePictures();return true;}
             if(modifiers==(ModifierKeys.Control|ModifierKeys.Shift)&&key==System.Windows.Input.Key.Q){ToggleQuiet();return true;}
             if(modifiers==ModifierKeys.Control) {
+                if(key==System.Windows.Input.Key.G){roomPage=0;Open(GameRoom);return true;}
                 if(key==System.Windows.Input.Key.F){Menu(true);UpdateLayout();appSearch.Focus();appSearch.SelectAll();return true;}
                 if(key==System.Windows.Input.Key.T){Open(Tasks);return true;}
                 if(key==System.Windows.Input.Key.D0||key==System.Windows.Input.Key.NumPad0){ChangeScale(100);return true;}
@@ -351,7 +362,7 @@ namespace Stellar {
             if(modifiers==ModifierKeys.None&&key==System.Windows.Input.Key.Escape) {
                 if(start.Visibility==Visibility.Visible){Menu(false);return true;}
                 var top=frames.Where(p=>IsShown(p.Key)).OrderByDescending(p=>Panel.GetZIndex(p.Value)).FirstOrDefault();
-                if(top.Key==SettingsPanel||top.Key==Dates){ClosePanel(top.Key);return true;}
+                if(top.Key==SettingsPanel||top.Key==Dates||top.Key==GameRoom||top.Key=="App"){ClosePanel(top.Key);return true;}
             }
             return false;
         }

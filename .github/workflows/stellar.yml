@@ -23,6 +23,15 @@ jobs:
       - name: Verify per-user setup and removal in isolated folders
         shell: powershell
         run: ./Stellar/tests/InstallChecks.ps1
+      - name: Check Game Room, favorites and picture visibility
+        shell: powershell
+        run: ./Stellar/tests/GameRoomChecks.ps1
+      - name: Check Task Manager comparisons with synthetic measurements
+        shell: powershell
+        run: ./Stellar/tests/MonitorExtras.ps1
+      - name: Check split windows, cycling and restoration
+        shell: powershell
+        run: ./Stellar/tests/SnapChecks.ps1
       - name: Check launch requests, task readability and scaling
         shell: powershell
         run: ./Stellar/tests/GamingChecks.ps1

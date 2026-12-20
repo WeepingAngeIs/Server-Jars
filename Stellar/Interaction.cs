@@ -33,6 +33,16 @@ namespace Stellar {
             Placement saved;
             return prefs.Windows.TryGetValue(PlacementKey(name),out saved) && saved.Maximized;
         }
+        // A side is a preference, not a pair of pixel coordinates. The saved
+        // rectangle always belongs to the floating window, even through zooms.
+        Rect SplitBox(Rect area,int side){
+            double gap=prefs.Flowers?80:12;
+            double width=Math.Floor((area.Width-gap)/2);
+            // At desktop zoom levels that leave no room for two legible titles,
+            // show one complete panel. Fit re-applies the split on enlargement.
+            if(width<438)return area;
+            return new Rect(side<0?area.Left:area.Right-width,area.Top,width,area.Height);
+        }
         void Fit(string name) {
             if(windows.ActualWidth<=0 || windows.ActualHeight<=0)return;
             var f=PanelFor(name);
@@ -40,10 +50,11 @@ namespace Stellar {
             Placement saved;
             Rect box;
             if(prefs.Windows.TryGetValue(PlacementKey(name),out saved)) {
-                box=saved.Maximized?area:Limited(name,new Rect(saved.X,saved.Y,saved.W,saved.H));
+                box=saved.Maximized?area:saved.SnapSide!=0 && name!=StartPanel?SplitBox(area,saved.SnapSide):
+                    Limited(name,new Rect(saved.X,saved.Y,saved.W,saved.H));
             } else {
                 double w=(double)f.Tag;
-                double h=name==StartPanel?534:name==SettingsPanel||name==Tasks?566:name==Options||name==Dates||name==Files?524:474;
+                double h=name==StartPanel?534:name==GameRoom?608:name==SettingsPanel||name==Tasks?566:name==Options||name==Dates||name==Files?524:474;
                 int index=frames.Keys.ToList().IndexOf(name);
                 double x=name==StartPanel?(prefs.Flowers?44:20):(windows.ActualWidth-w)/2+index*18;
                 double edge=prefs.Flowers?area.Top:4;
@@ -62,14 +73,92 @@ namespace Stellar {
             Fit(name);
         }
         void Zoom(string name) {
-            if(Maximized(name))prefs.Windows[PlacementKey(name)].Maximized=false;
+            Placement saved;
+            if(prefs.Windows.TryGetValue(PlacementKey(name),out saved))saved.Maximized=!saved.Maximized;
             else Remember(name,CurrentBox(name),true);
             if(name==StartPanel)Menu(true);else Fill(name);
+        }
+        void SnapPanel(string name,int side){
+            if(!IsShown(name))return;
+            var key=PlacementKey(name);
+            Placement saved;
+            if(!prefs.Windows.TryGetValue(key,out saved)){
+                if(side==0)return;
+                Remember(name,CurrentBox(name),false);
+                saved=prefs.Windows[key];
+            }
+            saved.SnapSide=side;
+            if(saved.Maximized)Zoom(name);else Fit(name);
+            if(side!=0 && CurrentBox(name).Width==WorkArea().Width)
+                Notice("Widen Stellar or reduce interface size to see both sides.");
+        }
+        string FrontWindow(){
+            return frames.Keys.Where(IsShown).OrderByDescending(k=>Panel.GetZIndex(frames[k])).FirstOrDefault();
+        }
+        void SwitchWindow(string name){
+            if(!frames.ContainsKey(name))return;
+            Menu(false);
+            // Keep visible content, scroll offsets and snapshots intact.
+            if(!IsShown(name))Open(name);
+            else Panel.SetZIndex(frames[name],++front);
+            UpdateLayout();
+            frames[name].MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+        }
+        bool WindowShortcut(Key key,ModifierKeys modifiers){
+            const ModifierKeys more=ModifierKeys.Control|ModifierKeys.Shift;
+            if(key==System.Windows.Input.Key.Tab && (modifiers==ModifierKeys.Control || modifiers==more)){
+                var names=frames.Keys.Where(IsShown).ToArray();
+                if(names.Length==0)return false;
+                int index=Array.IndexOf(names,FrontWindow());
+                SwitchWindow(names[(index+(modifiers==more?-1:1)+names.Length)%names.Length]);
+                return true;
+            }
+            if(modifiers!=more || start.IsVisible || Keyboard.FocusedElement is TextBoxBase)return false;
+            var name=FrontWindow();
+            if(name==null)return false;
+            switch(key){
+                case System.Windows.Input.Key.Left: SnapPanel(name,-1);break;
+                case System.Windows.Input.Key.Right: SnapPanel(name,1);break;
+                case System.Windows.Input.Key.Up: if(!Maximized(name))Zoom(name);break;
+                case System.Windows.Input.Key.Down: if(Maximized(name))Zoom(name);else SnapPanel(name,0);break;
+                default:return false;
+            }
+            return true;
+        }
+        ContextMenu WindowCommands(string name){
+            var menu=PopupMenu();
+            menu.Opened+=delegate {
+                menu.Items.Clear();
+                menu.MaxHeight=Math.Max(150,Math.Min(SystemParameters.WorkArea.Height,ActualHeight)-24);
+                Placement p;
+                int side=prefs.Windows.TryGetValue(PlacementKey(name),out p)?p.SnapSide:0;
+                bool max=Maximized(name);
+                Entry(menu,"Snap left     Ctrl+Shift+\u2190",()=>SnapPanel(name,-1),!max && side<0);
+                Entry(menu,"Snap right   Ctrl+Shift+\u2192",()=>SnapPanel(name,1),!max && side>0);
+                if(!max)Entry(menu,"Maximize   Ctrl+Shift+\u2191",()=>Zoom(name),false);
+                if(max || side!=0)Entry(menu,"Restore       Ctrl+Shift+\u2193",()=>{
+                    if(max)Zoom(name);else SnapPanel(name,0);
+                },false);
+                if(frames.Count>1){
+                    menu.Items.Add(Divider());
+                    foreach(string id in frames.Keys){
+                        string label=id=="App"?preview.Label:id;
+                        Entry(menu,(IsShown(id)?"Switch to ":"Reopen ")+label,()=>SwitchWindow(id),id==name);
+                    }
+                }
+            };
+            return menu;
         }
         void Nudge(string name,string edge,double dx,double dy) {
             if(Maximized(name))return;
             Rect a=WorkArea(),b=CurrentBox(name);
             if(edge=="Move"){
+                Placement p;
+                if(prefs.Windows.TryGetValue(PlacementKey(name),out p) && p.SnapSide!=0){
+                    double grab=Clamp((Mouse.GetPosition(PanelFor(name)).X-dx)/b.Width,0,1);
+                    double width=Math.Min(p.W,a.Width);
+                    b=new Rect(b.X+(b.Width-width)*grab,b.Y,width,p.H);
+                }
                 b.Offset(dx,dy);
             } else {
                 double w=Math.Min(a.Width,MinPanelWidth(name)),h=Math.Min(a.Height,238);
@@ -119,6 +208,19 @@ namespace Stellar {
             var line=new DockPanel();
             var actions=Row();
             actions.Children.Add(PictureButton(name,line));
+            if(!menu){
+                Button arrange=null;
+                arrange=Btn("Window menu "+name,Glyph("\uE8A9",14),()=>{
+                    var choices=arrange.ContextMenu;
+                    choices.PlacementTarget=arrange;
+                    choices.Placement=PlacementMode.Bottom;
+                    choices.IsOpen=true;
+                });
+                arrange.ContextMenu=WindowCommands(name);
+                arrange.ToolTip=Hint("Snap or switch windows   \u00b7   Ctrl+Tab");
+                line.SizeChanged+=delegate {arrange.Visibility=line.ActualWidth>=458?Visibility.Visible:Visibility.Collapsed;};
+                actions.Children.Add(arrange);
+            }
             var minimize=Btn("Minimize "+name,Glyph("\uE921",12),()=>{if(menu)Menu(false);else Minimize(name);});
             minimize.ToolTip=Hint("Minimize");
             actions.Children.Add(minimize);
@@ -136,7 +238,10 @@ namespace Stellar {
             string title=name=="App"?preview.Label:menu?"Stellar":name;
             label.Children.Add(Text("  "+title,menu?19:16,true));
             var handle=Handle(name,"Move",max?Cursors.Arrow:Cursors.SizeAll);
-            if(name=="App")handle.ToolTip=Hint(title);
+            if(!menu){
+                handle.ContextMenu=WindowCommands(name);
+                handle.ToolTip=Hint(title+"   \u00b7   Right-click to snap or switch");
+            }
             move.Children.Add(label);move.Children.Add(handle);
             line.Children.Add(move);
             return line;

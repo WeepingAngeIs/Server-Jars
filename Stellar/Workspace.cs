@@ -251,6 +251,7 @@ namespace Stellar {
             Menu(false);UpdateActivity();
             if(quiet && IsShown(Tasks))Fill(Tasks);
             if(IsShown(SettingsPanel))Fill(SettingsPanel);
+            if(IsShown(GameRoom))Fill(GameRoom);
             Bar();
         }
         void Clock() { clock.Text=DateTime.Now.ToString("h:mm tt\nddd, MMM d"); }
@@ -302,8 +303,8 @@ namespace Stellar {
             prefs.Cells[Key(label)]=cell;
             DrawGrid();
         }
-        Border Badge(DeskItem item,double size) {
-            int i=Array.IndexOf(active.Apps,item);
+        Border Badge(DeskItem item,double size,Space space=null) {
+            int i=Math.Max(0,Array.IndexOf((space??active).Apps,item));
             string symbol;
             switch(item.Icon) {
                 case "play": symbol="\uE768"; break;
@@ -376,11 +377,11 @@ namespace Stellar {
                 glyph.Margin=new Thickness(0,0,small?6:0,0);
             };
             row.Children.Add(Btn("Start",face,()=>Menu(!start.IsVisible),true));
-            foreach(var name in new[]{Files,Tasks,Options}) {
+            foreach(var name in new[]{GameRoom,Files,Tasks,Options}) {
                 string id=name;
-                var icon=id==Files?(UIElement)Landscape.Folder(29,Accent):Glyph(id==Tasks?"\uE9D9":"\uE713");
+                var icon=id==Files?(UIElement)Landscape.Folder(29,Accent):Glyph(id==GameRoom?"\uE7FC":id==Tasks?"\uE9D9":"\uE713");
                 var button=Btn(id,icon,()=>Toggle(id),IsShown(id));
-                button.ToolTip=Hint(id);button.Padding=new Thickness(6,3,6,3);row.Children.Add(button);
+                button.ToolTip=Hint(id==GameRoom?"Game Room   Ctrl+G":id);button.Padding=new Thickness(6,3,6,3);row.Children.Add(button);
             }
             row.Children.Add(Landscape.Flower(15,"#EF9FB9"));
             foreach(string label in prefs.Pins[active.Name]) {
@@ -412,7 +413,7 @@ namespace Stellar {
             }
             panel.Children.Add(spaces);
             var quick=new WrapPanel();
-            foreach(string title in new[]{Files,Tasks,SettingsPanel,Options}){
+            foreach(string title in new[]{GameRoom,Files,Tasks,SettingsPanel,Options}){
                 string name=title;var b=Btn("Start "+name,name,()=>Open(name));b.Padding=new Thickness(6,3,6,3);quick.Children.Add(b);
             }
             panel.Children.Add(quick);
@@ -441,6 +442,7 @@ namespace Stellar {
             windows.Children.Remove(frames[name]);frames.Remove(name);
             if(name==Tasks) sample=null;
             if(name==SettingsPanel){checkedAt=null;wifiLink=null;}
+            if(name==GameRoom)roomStatus=null;
             if(name==Options)confirm=false;
             Bar(); RefreshTasks();
         }
@@ -464,7 +466,7 @@ namespace Stellar {
         void Fill(string name) {
             var f=frames[name];
             var picture=ImageFor(name);
-            double desired=(name==Files?682.0:name==Tasks?676.0:name==Options?526.0:558.0)+
+            double desired=(name==GameRoom?734.0:name==Files?682.0:name==Tasks?676.0:name==Options?526.0:558.0)+
                 (picture!=null && Portrait(PhotoStyle(name))?318:0);
             f.Tag=desired;Fit(name);
             var page=new DockPanel();
@@ -479,6 +481,7 @@ namespace Stellar {
             if(name==Dates)MonthPage(body);
             if(name==Files) Explore(body);
             if(name==Tasks) Monitor(body);
+            if(name==GameRoom)Room(body);
             if(name=="App") {
                 var badge=Badge(preview,64);badge.Margin=new Thickness(0,14,0,10);
                 body.Children.Add(badge);

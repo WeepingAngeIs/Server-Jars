@@ -19,6 +19,7 @@ namespace Stellar {
         public double W {get;set;}
         public double H {get;set;}
         public bool Maximized {get;set;}
+        public int SnapSide {get;set;}
     }
     public sealed class Position {
         public double X {get;set;}
@@ -44,6 +45,7 @@ namespace Stellar {
         public bool Still {get;set;}
         public bool ReduceMotion {get;set;}
         public int ScalePercent {get;set;}
+        public List<string> Favorites {get;set;}
         public bool Continuous {get;set;}
         public string First {get;set;}
         public Dictionary<string,int> Cells {get;set;}
@@ -114,11 +116,12 @@ namespace Stellar {
             layout.Positions=layout.Positions.Where(p=>cells.ContainsKey(p.Key) && p.Value!=null &&
                 p.Value.X>=0 && p.Value.X<=1 && p.Value.Y>=0 && p.Value.Y<=1).ToDictionary(p=>p.Key,p=>p.Value);
             layout.Cells=cells;layout.Pins=pins;
+            layout.Favorites=(layout.Favorites??new List<string>()).Where(k=>k!=null && cells.ContainsKey(k)).Distinct().ToList();
             if(!pins.ContainsKey(layout.First))layout.First=spaces[0].Name;
         }
 
         internal Layout Defaults() {
-            var d=new Layout { Format=Format, ScalePercent=100, First=Spaces[0].Name, Pictures=new Dictionary<string,Backdrop>(),
+            var d=new Layout { Format=Format, ScalePercent=100, Favorites=new List<string>(), First=Spaces[0].Name, Pictures=new Dictionary<string,Backdrop>(),
                 Windows=new Dictionary<string,Placement>(),Positions=new Dictionary<string,Position>(),
                 Borders=new Dictionary<string,bool>(),
                 Cells=new Dictionary<string,int>(),Pins=new Dictionary<string,List<string>>() };
@@ -148,6 +151,7 @@ namespace Stellar {
                     var p=pair.Value;
                     if(p==null || p.W<=0 || p.H<=0 || new[]{p.X,p.Y,p.W,p.H}.Any(v=>Double.IsNaN(v)||Double.IsInfinity(v)))
                         throw new InvalidDataException();
+                    if(p.SnapSide < -1 || p.SnapSide > 1)p.SnapSide=0;
                 }
                 Reconcile(x,Spaces);
                 prior=raw;

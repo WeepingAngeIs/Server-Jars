@@ -59,6 +59,7 @@ namespace Stellar {
             return null;
         }
         BitmapSource ImageFor(string window) {
+            if(picturesHidden)return null;
             var p=PhotoStyle(window);
             if(p==null || String.IsNullOrEmpty(p.File))return null;
             try { return Decode(p.File); }
@@ -113,6 +114,10 @@ namespace Stellar {
 
         ContextMenu PictureMenu(string window) {
             var menu=PopupMenu();
+            if(picturesHidden){
+                Entry(menu,"Show pictures",TogglePictures,false);
+                return menu;
+            }
             menu.MaxHeight=Math.Max(150,Math.Min(SystemParameters.WorkArea.Height,ActualHeight)-24);
             string key=PictureKey(window);
             var p=PhotoStyle(window);
@@ -183,12 +188,13 @@ namespace Stellar {
                     // First allocate readable space for controls. Where a
                     // separate portrait is too narrow, keep the picture as a
                     // softly tinted background under the full-width controls.
-                    double readable=name==Files||name==Tasks?550:name==StartPanel?340:435;
+                    double readable=name==GameRoom?602:name==Files||name==Tasks?550:name==StartPanel?340:435;
                     double available=Math.Min(width*.49,Math.Min(span,Math.Max(0,width-readable)));
-                    double blend=Clamp(available/112,0,1);
+                    double blend=Clamp((available-.29*span)/Math.Max(1,.36*span),0,1);
                     double space=Math.Floor(available*blend);
                     double edge=Math.Max(1-span/width,1-space/width-.036*blend);
                     shade.Opacity=.82+.18*blend;
+                    shade.GradientStops[3].Color=B(blend<.4?(Night?"#F031243D":"#F0F6EDF9"):(Night?"#00271D35":"#00FBEFFF")).Color;
                     shade.GradientStops[1].Offset=edge;
                     shade.GradientStops[2].Offset=edge+(1-edge)*.10;
                     shade.GradientStops[3].Offset=edge+(1-edge)*.34;

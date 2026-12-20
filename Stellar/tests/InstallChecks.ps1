@@ -33,6 +33,33 @@ function Assert-StellarFileText($path,$text) {
 function Assert-StellarIntact {
     if (!(Test-Path -LiteralPath $app) -or !(Test-Path -LiteralPath $menu)) {throw 'A rejected action changed the active installation.'}
 }
+function New-StellarLegacyCopy {
+    # Rebuild the original 26-file receipt independently, including the original
+    # shortcut order. The application files are inert synthetic stand-ins.
+    $legacy=@(
+        'Install.cmd','Uninstall.cmd','Install.ps1','Install.md','README.md','Benchmarks.md',
+        'Desktop.cmd','Night.cmd','Desktop.ps1','Desktop.example.json','Workspace.Types.ps1',
+        'Workspace.cs','Basics.cs','Frames.cs','Interaction.cs','Landscape.cs','Layout.cs',
+        'Monitor.cs','Pictures.cs','Play.cs',
+        'Open.cmd','Stellar.ps1','example.json','Session.cs','Storage.cs','Desktop.cs'
+    )
+    [void][IO.Directory]::CreateDirectory($app)
+    [void][IO.Directory]::CreateDirectory($menu)
+    $lines=@('Stellar.Desktop/1')
+    foreach ($name in $legacy) {
+        $path=Join-Path $app $name
+        [IO.File]::WriteAllText($path,'earlier '+$name)
+        $lines+=((Get-FileHash -LiteralPath $path).Hash+'  '+$name)
+    }
+    foreach ($name in 'Stellar.lnk','Stellar Night.lnk','Stellar Launcher.lnk') {
+        $path=Join-Path $menu $name
+        [IO.File]::WriteAllText($path,'synthetic link')
+        $lines+=((Get-FileHash -LiteralPath $path).Hash+'  '+$name)
+    }
+    [IO.File]::WriteAllText((Join-Path $app 'Stellar.install.txt'),($lines -join [Environment]::NewLine))
+    [IO.File]::WriteAllText((Join-Path $app 'Desktop.layout.json'),'original layout')
+    [IO.File]::WriteAllText((Join-Path $app 'Desktop.local.json'),'original catalog')
+}
 New-StellarFixture
 Assert-StellarRejected {& $entry -Action Install -FixtureId '..'} 'Invalid hosted fixture'
 Invoke-StellarKit Plan | Out-Null
@@ -95,11 +122,13 @@ New-StellarFixture
 Invoke-StellarKit Install | Out-Null
 [IO.File]::AppendAllText((Join-Path $app 'Workspace.cs'),'fixture change')
 Assert-StellarRejected {Invoke-StellarKit Uninstall} 'changed'
+Assert-StellarRejected {Invoke-StellarKit Update} 'changed'
 Assert-StellarIntact
 New-StellarFixture
 Invoke-StellarKit Install | Out-Null
 [IO.File]::WriteAllText((Join-Path $menu 'my-file.txt'),'mine')
 Assert-StellarRejected {Invoke-StellarKit Uninstall} 'unrecognized'
+Assert-StellarRejected {Invoke-StellarKit PlanUpdate} 'unrecognized'
 Assert-StellarIntact
 Assert-StellarFileText (Join-Path $menu 'my-file.txt') 'mine'
 New-StellarFixture
@@ -117,3 +146,59 @@ New-Item -ItemType Junction -Path $app -Target $outside | Out-Null
 Assert-StellarRejected {Invoke-StellarKit Uninstall} 'linked'
 Assert-StellarFileText (Join-Path $outside 'keep.txt') 'mine'
 Write-Output 'PASS collision, modified code, unknown files, altered receipt, and linked folders refused'
+
+New-StellarFixture
+New-StellarLegacyCopy
+foreach ($name in 'Local.json','Desktop.local.json','Desktop.layout.json') {
+    [IO.File]::WriteAllText((Join-Path $kit $name),'unrelated preferences')
+}
+Assert-StellarRejected {Invoke-StellarKit PlanUndo} 'No previous version'
+Invoke-StellarKit PlanUpdate | Out-Null
+if ([IO.Directory]::GetDirectories($local).Length -ne 1) {throw 'Update review created a folder.'}
+Assert-StellarFileText (Join-Path $app 'Workspace.cs') 'earlier Workspace.cs'
+Invoke-StellarKit Update | Out-Null
+Assert-StellarIntact
+$prior=@([IO.Directory]::GetDirectories($local,'Stellar Desktop - previous *'))
+if ($prior.Count -ne 1 -or !(Test-Path -LiteralPath (Join-Path $app 'GameRoom.cs'))) {throw 'Legacy update incomplete.'}
+Assert-StellarFileText (Join-Path $prior[0] 'Workspace.cs') 'earlier Workspace.cs'
+Assert-StellarFileText (Join-Path $app 'Desktop.layout.json') 'original layout'
+Assert-StellarFileText (Join-Path $app 'Desktop.local.json') 'original catalog'
+if (Test-Path -LiteralPath (Join-Path $app 'Local.json')) {throw 'A missing local preference was imported.'}
+Assert-StellarFileText (Join-Path $menu 'Stellar.lnk') 'synthetic link'
+Assert-StellarRejected {& (Join-Path $app 'Install.ps1') -Action Update -FixtureId $id} 'separate'
+[IO.File]::WriteAllText((Join-Path $app 'Desktop.layout.json'),'second layout')
+Invoke-StellarKit PlanUndo | Out-Null
+if ([IO.Directory]::GetDirectories($local).Length -ne 2) {throw 'Undo review changed the folders.'}
+Assert-StellarFileText (Join-Path $app 'Desktop.layout.json') 'second layout'
+Invoke-StellarKit Update | Out-Null
+[IO.File]::WriteAllText((Join-Path $app 'Desktop.layout.json'),'third layout')
+Invoke-StellarKit UndoUpdate | Out-Null
+Assert-StellarFileText (Join-Path $app 'Desktop.layout.json') 'second layout'
+Invoke-StellarKit UndoUpdate | Out-Null
+Assert-StellarFileText (Join-Path $app 'Desktop.layout.json') 'original layout'
+Assert-StellarFileText (Join-Path $app 'Workspace.cs') 'earlier Workspace.cs'
+Assert-StellarFileText (Join-Path $menu 'Stellar.lnk') 'synthetic link'
+$undone=@([IO.Directory]::GetDirectories($local,'Stellar Desktop - undone *'))
+$copies=@($undone | ForEach-Object {[IO.File]::ReadAllText((Join-Path $_ 'Desktop.layout.json'))})
+if ($copies.Count -ne 2 -or $copies -notcontains 'third layout' -or $copies -notcontains 'second layout') {
+    throw 'Undo lost a saved layout.'
+}
+Invoke-StellarKit Uninstall | Out-Null
+Write-Output 'PASS read-only update plans, legacy receipt, existing and absent preferences, two updates and two undos'
+
+New-StellarFixture
+Invoke-StellarKit Install | Out-Null
+Assert-StellarRejected {& $entry -Action Update -FixtureId $id -TestActivationFailure} 'Previous copy restored'
+Assert-StellarIntact
+Invoke-StellarKit PlanUpdate | Out-Null
+Invoke-StellarKit Update | Out-Null
+Assert-StellarRejected {& $entry -Action UndoUpdate -FixtureId $id -TestActivationFailure} 'Previous copy restored'
+Invoke-StellarKit PlanUndo | Out-Null
+$prior=@([IO.Directory]::GetDirectories($local,'Stellar Desktop - previous *'))
+if ($prior.Count -ne 1) {throw 'Unexpected rollback archive count.'}
+[IO.File]::WriteAllText((Join-Path $prior[0] 'Local.json'),'changed after archival')
+Assert-StellarRejected {Invoke-StellarKit UndoUpdate} 'archive changed'
+Assert-StellarIntact
+Assert-StellarFileText (Join-Path $prior[0] 'Local.json') 'changed after archival'
+Invoke-StellarKit Uninstall | Out-Null
+Write-Output 'PASS interrupted update and undo restored prior versions, altered archive rejected, updated copy removed'
