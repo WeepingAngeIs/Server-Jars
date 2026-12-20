@@ -115,11 +115,18 @@ class Home(QWidget):
         self.attempt+=1
         self.proc.start("/usr/bin/qdbus6",["org.kde.plasmashell","/PlasmaShell",
             "org.kde.PlasmaShell.evaluateScript",
-            """var ps=panels(); if (!ps.length) { print('waiting'); }
+            """var ps=panels(); if (!ps.length || !desktops().length) { print('waiting'); }
             else {for (const panel of ps) {panel.height = 54;
                 for (const w of panel.widgets()) {
                   if (w.type === 'org.kde.plasma.kickoff') {
                     w.currentConfigGroup=['General']; w.writeConfig('icon','stellar');
+                  }
+                  if (w.type === 'org.kde.plasma.icontasks' || w.type === 'org.kde.plasma.taskmanager') {
+                    w.currentConfigGroup=['General'];
+                    w.writeConfig('launchers', ['applications:stellar.desktop',
+                      'applications:org.kde.dolphin.desktop',
+                      'applications:org.kde.plasma-systemmonitor.desktop',
+                      'applications:systemsettings.desktop','applications:org.kde.konsole.desktop']);
                   }
                 }
             } print('ready'); }"""])

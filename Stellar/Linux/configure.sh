@@ -7,6 +7,9 @@ test -f /usr/share/stellar/bloom.png
 test -f /usr/share/stellar/stellar.svg
 python3 -m py_compile /usr/share/stellar/welcome.py
 install -m 644 /usr/share/stellar/stellar.desktop /usr/share/applications/stellar.desktop
+for entry in stellar org.kde.dolphin org.kde.plasma-systemmonitor systemsettings org.kde.konsole; do
+    test -r "/usr/share/applications/$entry.desktop"
+done
 install -Dm644 /usr/share/stellar/stellar.svg /usr/share/icons/hicolor/scalable/apps/stellar.svg
 # A locked, unprivileged live account. It has no administrative group or stored password.
 useradd --create-home --user-group --shell /bin/bash --comment Stellar stellar

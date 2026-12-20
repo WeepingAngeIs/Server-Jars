@@ -33,6 +33,22 @@ def pixels(im,target):
 def visible(im):
     return pixels(im,(36,26,52))>23000 and pixels(im,(255,172,211))>4500
 
+def desktop(im):
+    # Check the illustration and the launcher separately. The welcome window
+    # alone can appear several seconds before the desktop is ready.
+    w,h=im.size
+    corner=im.crop((24,h-50,54,h-20))
+    taskbar=im.crop((w//2-65,h-40,w//2+65,h-24))
+    cat=im.crop((int(w*.14),int(h*.61),int(w*.24),int(h*.76)))
+    moon=im.crop((int(w*.742),int(h*.24),int(w*.767),int(h*.32)))
+    return (pixels(cat,(21,15,44))>2000
+            and sum(n for n,(r,g,b) in moon.getcolors(w*h//16)
+                    if r>225 and g>200 and b>186)>700
+            and sum(n for n,(r,g,b) in taskbar.getcolors(130*16)
+                    if max(r,g,b)-min(r,g,b)<28 and max(r,g,b)<95)>900
+            and sum(n for n,(r,g,b) in corner.getcolors(30*30)
+                    if r>210 and b>140 and r-g>40)>120)
+
 def sample():
     call("screendump",{"filename":str(tmp/"guest.ppm")})
     with Image.open(tmp/"guest.ppm") as source:
@@ -97,10 +113,11 @@ with tempfile.TemporaryDirectory() as folder:
             assert all(b["inserted"]["ro"] for b in blocks if "inserted" in b)
             print("PASS only read-only live optical media attached",flush=True)
             try:
-                wait_for(visible,wait,"Desktop did not reach Stellar")
-                print("PASS reached Stellar in %.1f s"%(time.monotonic()-t),flush=True)
-                time.sleep(9 if accelerated else 27)
+                wait_for(lambda im:visible(im) and desktop(im),wait,"Desktop did not finish loading")
+                print("PASS reached Stellar with Moonlight and flower launcher in %.1f s"%(time.monotonic()-t),flush=True)
+                time.sleep(4 if accelerated else 12)
                 night=sample()
+                assert desktop(night) and visible(night)
                 print("Screen",night.size,flush=True)
                 evidence("UEFI" if "--uefi" in sys.argv else "Stellar",night.copy())
                 if "--uefi" in sys.argv:
@@ -120,8 +137,15 @@ with tempfile.TemporaryDirectory() as folder:
                 print("PASS Files action changed the active window",flush=True)
                 key("alt-f4")
                 wait_for(visible,30,"Did not return from Files")
+                key("alt-m")
+                wait_for(lambda im:change(night,im)>.12 and not visible(im),60,"System Monitor did not open")
+                time.sleep(6)
+                evidence("Monitor",sample())
+                key("alt-f4")
+                wait_for(visible,35,"Did not return from System Monitor")
+                print("PASS System Monitor window opened and closed",flush=True)
                 key("esc")
-                wait_for(lambda im:not visible(im),20,"Welcome could not close")
+                wait_for(lambda im:not visible(im) and desktop(im),25,"Welcome could not close")
                 time.sleep(1)
                 evidence("Desktop",sample())
                 print("PASS dismissed welcome and returned to desktop",flush=True)

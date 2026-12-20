@@ -34,4 +34,6 @@ jobs:
         run: /usr/bin/python3 verify.py
       - name: Check the UEFI boot path with fresh firmware variables
         if: always() && hashFiles('Stellar/Linux/out/SHA256SUMS') != ''
-        run: /usr/bin/python3 verify.py --uefi
+        run: |
+          if [ -c /dev/kvm ]; then sudo setfacl -m u:"$(id -un)":rw /dev/kvm; fi
+          /usr/bin/python3 verify.py --uefi
