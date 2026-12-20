@@ -40,7 +40,8 @@ function Press-Room([string]$tag){
     $w.UpdateLayout()
 }
 function Send-RoomKey([string]$key,[string]$mods='Control'){
-    if(!(Invoke-RoomMethod 'Shortcut' @([Windows.Input.Key]$key,[Windows.Input.ModifierKeys]$mods))){throw "Unhandled key $key"}
+    $modifier=if($mods -eq 'None'){[Windows.Input.ModifierKeys]::None}else{[Windows.Input.ModifierKeys]$mods}
+    if(!(Invoke-RoomMethod 'Shortcut' @([Windows.Input.Key]$key,$modifier))){throw "Unhandled key $key"}
     $w.UpdateLayout()
 }
 function New-RoomFixture {
