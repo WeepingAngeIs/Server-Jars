@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Stellar
+Comment=Choose a wallpaper and open desktop tools
+Icon=stellar
+Exec=/usr/bin/python3 /usr/share/stellar/welcome.py
+Terminal=false
+Categories=Utility;
+StartupNotify=false

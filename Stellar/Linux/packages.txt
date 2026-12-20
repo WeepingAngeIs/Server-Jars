@@ -1,0 +1,14 @@
+linux-image-amd64 initramfs-tools live-boot live-boot-initramfs-tools
+systemd-sysv systemd-timesyncd dbus-user-session libpam-systemd udev
+ca-certificates iproute2 procps less nano bash-completion
+xserver-xorg-core xserver-xorg-input-libinput x11-xkb-utils xkb-data
+x11-xserver-utils xauth dbus-x11 libgl1-mesa-dri mesa-vulkan-drivers
+sddm sddm-theme-breeze plasma-desktop plasma-workspace kwin-x11
+kde-cli-tools kio-extras kscreen kglobalacceld libkf6config-bin
+breeze breeze-icon-theme breeze-cursor-theme plasma-integration
+fonts-noto-core fonts-noto-color-emoji fonts-dejavu-core fonts-hack
+network-manager plasma-nm pipewire-audio plasma-pa wireplumber
+upower powerdevil polkit-kde-agent-1 xdg-desktop-portal-kde
+systemsettings plasma-systemmonitor ksystemstats kinfocenter
+konsole dolphin kate ark kcalc gwenview kde-spectacle
+python3-pyqt6 qdbus-qt6 libqt6svg6 qt6-qpa-plugins qt6-image-formats-plugins

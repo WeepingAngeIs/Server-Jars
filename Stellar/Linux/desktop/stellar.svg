@@ -1,0 +1,10 @@
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 100 100">
+<defs>
+  <linearGradient id="blush" x2=".2" y2="1">
+    <stop stop-color="#ffdae9"/><stop offset=".7" stop-color="#ff88bb"/><stop offset="1" stop-color="#dd5b9c"/>
+  </linearGradient>
+  <path id="p" d="M0 2 C-38 -13 -20 -54 0 -39 C20 -54 38 -13 0 2" fill="url(#blush)" stroke="#ffcbeb" stroke-width="2"/>
+</defs>
+<use xlink:href="#p"/><use xlink:href="#p" transform="rotate(72)"/><use xlink:href="#p" transform="rotate(144)"/><use xlink:href="#p" transform="rotate(216)"/><use xlink:href="#p" transform="rotate(288)"/>
+<path d="M0 -20 Q3 -3 19 0 Q3 3 0 20 Q-3 3 -19 0 Q-3 -3 0 -20" fill="#fffabb"/>
+</svg>
