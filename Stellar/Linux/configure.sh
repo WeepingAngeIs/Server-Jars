@@ -39,8 +39,7 @@ printf '[Basic Settings]\nIndexing-Enabled=false\n' >.config/baloofilerc
 printf '[KSplash]\nTheme=None\n' >.config/ksplashrc
 chown -R stellar:stellar .config .local Desktop Documents Pictures Downloads
 cd /
-printf 'stellar\n' >/etc/hostname
-printf '127.0.0.1 localhost\n127.0.1.1 stellar\n::1 localhost ip6-localhost\n' >/etc/hosts
+# The builder owns /etc/hosts and /etc/hostname until export.
 printf '' > /etc/machine-id
 rm -f /var/lib/dbus/machine-id /var/lib/systemd/random-seed /root/.bash_history
 ln -s /etc/machine-id /var/lib/dbus/machine-id

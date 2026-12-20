@@ -71,7 +71,12 @@ with tempfile.TemporaryDirectory() as folder:
           "-nic","none","-no-reboot","-serial","file:"+str(tmp/"serial"),
           "-qmp","unix:"+str(tmp/"ctl")+",server=on,wait=off"]
     if "--uefi" in sys.argv:
-        args.extend(["-bios","/usr/share/OVMF/OVMF_CODE_4M.fd"])
+        # Read-only combined firmware with fresh guest variables, never host NVRAM.
+        firmware=tmp/"ovmf.fd"
+        firmware.write_bytes(Path("/usr/share/OVMF/OVMF_VARS_4M.fd").read_bytes()
+                             +Path("/usr/share/OVMF/OVMF_CODE_4M.fd").read_bytes())
+        assert firmware.stat().st_size==4*1024*1024
+        args.extend(["-bios",str(firmware)])
     print("Testing",iso.name, "UEFI" if "--uefi" in sys.argv else "BIOS",
           "KVM" if accelerated else "TCG",flush=True)
     t=time.monotonic()
@@ -97,7 +102,10 @@ with tempfile.TemporaryDirectory() as folder:
                 time.sleep(9 if accelerated else 27)
                 night=sample()
                 print("Screen",night.size,flush=True)
-                evidence("Stellar",night.copy())
+                evidence("UEFI" if "--uefi" in sys.argv else "Stellar",night.copy())
+                if "--uefi" in sys.argv:
+                    print("PASS UEFI live session",flush=True)
+                    sys.exit(0)
                 key("alt-b")
                 day=wait_for(lambda im:visible(im) and change(night,im)>.23,42,"Wallpaper did not change")
                 print("PASS switched to Blossom from keyboard",flush=True)

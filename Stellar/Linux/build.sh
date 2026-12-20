@@ -19,6 +19,7 @@ trap 'docker rm -v "$container" >/dev/null' EXIT
 docker export "$container" | sudo tar --numeric-owner --exclude=.dockerenv -C "$base/root" -xf -
 root="$base/root"
 # Do not import the builder's DNS, network or machine identity.
+for name in hostname hosts resolv.conf; do test ! -L "$root/etc/$name"; done
 printf 'stellar\n' | sudo tee "$root/etc/hostname" >/dev/null
 printf '127.0.0.1 localhost\n127.0.1.1 stellar\n::1 localhost ip6-localhost\n' | sudo tee "$root/etc/hosts" >/dev/null
 sudo truncate -s 0 "$root/etc/resolv.conf"
@@ -32,7 +33,7 @@ grep -E '^(linux-image-[0-9]|plasma-desktop |plasma-workspace |dolphin |kwin-x11
 sudo mksquashfs "$root" "$iso/live/filesystem.squashfs" -noappend -no-progress -comp zstd -Xcompression-level 6 -e boot
 cp grub.cfg "$iso/boot/grub/"
 cp "$base/generated/boot.png" "$iso/boot/grub/"
-grub-mkrescue -o out/Stellar.iso "$iso" -- -volid STELLAR
+grub-mkrescue -o out/Stellar.iso -V STELLAR "$iso"
 xorriso -indev out/Stellar.iso -report_el_torito plain 2>&1 | tee "$base/catalog"
 grep -Eq 'El Torito boot img.*BIOS' "$base/catalog"
 grep -Eq 'El Torito boot img.*UEFI' "$base/catalog"

@@ -43,7 +43,9 @@ def landscape(day):
         d.ellipse((mx-radius,my-radius,mx+radius,my+radius),mix("#fffde7","#ffcacc",.6*(radius/110)**3))
     for x,y in [(520,285),(1235,212),(1064,410)]:
         for i in range(160):
-            d.line((x+i,y-i*.54,x+i+1,y-i*.54-1),mix("#fff5e3",img.getpixel((x+i,int(y-i*.54))),i/160),3)
+            v=round(y-i*.54)
+            d.line((x+i,v,x+i,v+int(3*(1-i/160))),mix("#fff5e3",img.getpixel((x+i,v)),i/160))
+        d.polygon([(x-8,y),(x-2,y-2),(x,y-11),(x+2,y-2),(x+8,y),(x+2,y+2),(x,y+11),(x-2,y+2)],"#fff8d7")
     for i in range(38):
         x,y=r.randint(0,W),r.randint(420,705)
         w=r.randint(30,220)
@@ -90,7 +92,7 @@ def landscape(day):
             d.line((x,y,x+r.randint(7,96),y),mix(col,"#ffebc4",r.uniform(.2,.8)),2)
     d.ellipse((-600,925,1170,1730),dark)
     d.ellipse((1410,1050,2310,1580),dark)
-    # Tiny Stargazer seated on the near shore
+    # A small cat overlooking the water
     x,y=381,817
     d.ellipse((x-79,y+33,x+72,y+205),dark)
     d.arc((x-216,y+59,x+1,y+155),8,185,dark,24)
@@ -102,7 +104,10 @@ def landscape(day):
         d.ellipse((x+side*55-10,y+15,x+side*55+10,y+22),"#eb88ac")
     for x0 in (x-9,x+9): d.arc((x0-9,y+2,x0+9,y+20),0,180,"#ffbfd5",4)
     d.line((317,887,443,887),"#e97da4",12)
-    d.ellipse((371,884,392,905),"#ffd880")
+    for side in (-1,1):
+        d.polygon([(x,887),(x+side*37,867),(x+side*33,908)],"#fa91bc")
+        d.polygon([(x,887),(x+side*25,880),(x+side*21,895)],"#bc4e95")
+    d.ellipse((371,878,391,898),"#ffd880")
     def flower(x,y,z):
         c=r.choice(["#fc87bb","#ffb9db","#ef6aa6","#ffe2e9","#de79bc"])
         t=r.uniform(0,6)
@@ -118,6 +123,8 @@ def landscape(day):
             for j in range(8):
                 a=math.pi*j/4
                 d.line((x,y,x+z*.46*math.cos(a),y+z*.46*math.sin(a)),"#fff3ca",2)
+    flower(434,748,26)
+    petals=[]
     for edge in (0,W):
         left=1 if edge==0 else -1
         for bottom in (False,True):
@@ -126,12 +133,22 @@ def landscape(day):
                 a0=0 if not bottom else H
                 end=(edge+left*math.cos(a)*length, a0+(1 if not bottom else -1)*math.sin(a)*length*.49)
                 mid=((edge+end[0])/2,(a0+end[1])/2+r.randint(-68,68))
-                d.line([(edge,a0),mid,end],dark,r.randint(5,20))
+                width=r.randint(5,20)
+                def branch(f):
+                    return tuple(round((1-f)**2*u+2*f*(1-f)*v+f*f*w)
+                                 for u,v,w in zip((edge,a0),mid,end))
+                for step in range(24):
+                    d.line((branch(step/24),branch((step+1)/24)),dark,max(2,int(width*(1-step/24))))
+                petals.append((*branch(1),r.uniform(15,24)))
                 for j in range(14):
                     f=r.uniform(.08,1)
-                    cx=round(edge+(end[0]-edge)*f+r.uniform(-53,53))
-                    cy=round(a0+(end[1]-a0)*f+r.uniform(-53,53))
-                    flower(cx,cy,r.uniform(9,40)*(1.14-f*.53))
+                    bx,by=branch(f)
+                    cx=round(bx+r.uniform(-41,41))
+                    cy=round(by+r.uniform(-41,41))
+                    d.line((bx,by,cx,cy),dark,3)
+                    petals.append((cx,cy,r.uniform(9,40)*(1.14-f*.53)))
+    for cx,cy,z in sorted(petals,key=lambda p:p[2]):
+        flower(cx,cy,z)
     for i in range(75):
         x,y=r.randrange(W),r.randrange(H)
         z=r.randint(3,14)

@@ -32,3 +32,6 @@ jobs:
           bash build.sh
       - name: Boot the ISO, exercise the desktop and capture the guest screen
         run: /usr/bin/python3 verify.py
+      - name: Check the UEFI boot path with fresh firmware variables
+        if: always() && hashFiles('Stellar/Linux/out/SHA256SUMS') != ''
+        run: /usr/bin/python3 verify.py --uefi
