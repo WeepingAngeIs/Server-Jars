@@ -21,6 +21,21 @@ function Update-SnapWindow{
     $w.Dispatcher.Invoke([Action]{},[Windows.Threading.DispatcherPriority]::ApplicationIdle)
     $w.UpdateLayout()
 }
+function Set-SnapViewport([bool]$wide){
+    # The runner can clamp native window sizes to its virtual monitor.
+    # Fit a wide logical desktop inside a small host, outside Stellar's own zoom.
+    $w.Content.LayoutTransform=[Windows.Media.Transform]::Identity
+    $w.Width=if($wide){780}else{620}
+    $w.Height=if($wide){490}else{450}
+    Update-SnapWindow
+    if($wide){
+        $scale=$w.Content.ActualWidth/1480.0
+        $w.Content.LayoutTransform=[Windows.Media.ScaleTransform]::new($scale,$scale)
+        Update-SnapWindow
+        $area=Invoke-SnapMethod 'WorkArea'
+        if($area.Width -lt 1390 -or $area.Width -gt 1410){throw "Unexpected wide viewport $area"}
+    }
+}
 function Find-SnapTag($node,$tag){
     if(($node -is [Windows.Controls.Button] -or $node -is [Windows.Controls.Primitives.Thumb]) -and
         $node.Tag -ceq $tag -and $node.IsVisible){return $node}
@@ -80,10 +95,10 @@ function Assert-SnapPair{
 }
 $w=[Stellar.Workspace]::new($root)
 try {
-    $w.Width=1520;$w.Height=890
     $w.PreviewPicture($portrait)
     $w.PreviewFrame($true)
     $w.Show();Update-SnapWindow
+    Set-SnapViewport $true
     Invoke-SnapButton 'Start Explorer'
     Invoke-SnapMethod 'Nudge' @('Explorer','Move',24.0,-19.0)
     Update-SnapWindow
@@ -91,7 +106,7 @@ try {
     Invoke-SnapCommand 'Explorer' 'Snap left'
     $left=Get-SnapBox 'Explorer'
     Send-SnapKey 'Right'
-    if((Get-SnapBox 'Explorer').Left -le $left.Left){throw 'Side switch failed'}
+    if((Get-SnapBox 'Explorer').Left -le $left.Left){throw "Side switch failed from $left to $(Get-SnapBox 'Explorer')"}
     Send-SnapKey 'Down'
     if((Get-SnapBox 'Explorer') -ne $floating){throw 'Lost the floating rectangle'}
     Send-SnapKey 'Left'
@@ -111,10 +126,10 @@ try {
     Assert-SnapPair
     Write-Output 'PASS internal split, title menu, keyboard, restore, minimize, navigation and floral hit targets'
 
-    $w.Width=620;$w.Height=450;Update-SnapWindow
+    Set-SnapViewport $false
     $small=Invoke-SnapMethod 'WorkArea'
     if((Get-SnapBox 'Explorer') -ne $small -or (Get-SnapBox 'Task Manager') -ne $small){throw 'Compact fallback'}
-    $w.Width=1520;$w.Height=890;Update-SnapWindow
+    Set-SnapViewport $true
     Assert-SnapPair
     Invoke-SnapMethod 'ChangeScale' @(150);Update-SnapWindow
     if((Get-SnapBox 'Explorer') -ne (Invoke-SnapMethod 'WorkArea')){throw 'High zoom fallback'}
@@ -127,8 +142,8 @@ try {
 } finally {$w.Close()}
 $w=[Stellar.Workspace]::new($root)
 try {
-    $w.Width=1520;$w.Height=890
     $w.Show();Update-SnapWindow
+    Set-SnapViewport $true
     Invoke-SnapButton 'Explorer'
     Invoke-SnapButton 'Task Manager'
     Assert-SnapPair
