@@ -11,6 +11,10 @@ for entry in stellar org.kde.dolphin org.kde.plasma-systemmonitor systemsettings
     test -r "/usr/share/applications/$entry.desktop"
 done
 install -Dm644 /usr/share/stellar/stellar.svg /usr/share/icons/hicolor/scalable/apps/stellar.svg
+# The stock overview assumes a fixed drive and a network interface. The live
+# session has neither. Keep the other Plasma pages and all sensors available.
+test -f /usr/share/plasma-systemmonitor/overview.page
+install -m 644 /usr/share/stellar/live.page /usr/share/plasma-systemmonitor/overview.page
 # A locked, unprivileged live account. It has no administrative group or stored password.
 useradd --create-home --user-group --shell /bin/bash --comment Stellar stellar
 test "$(id -u stellar)" = 1000

@@ -12,6 +12,8 @@ The Stellar menu opens Dolphin, System Monitor and Settings. Pick a wallpaper fo
 | Alt+B / Alt+N | Choose Blossom / Moonlight |
 | Escape | Dismiss the welcome window |
 
+System Monitor opens with an overview for diskless sessions. It shows CPU, physical memory, system versions and running applications. The standard Processes and History pages remain available. No process monitor is launched at startup.
+
 For a manual test use a new disposable virtual machine with 2 CPUs and 4 GiB of memory. Select the built ISO as the only optical drive with no hard disks, network, shared folders or device passthrough. Leave the physical computer's boot and firmware settings alone. Start the guest and select the live desktop. The guest session starts automatically and has no configured password or administrator account for interactive use. Close the VM to discard the entire session.
 
 ## Building in isolation

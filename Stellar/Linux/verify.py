@@ -140,7 +140,13 @@ with tempfile.TemporaryDirectory() as folder:
                 key("alt-m")
                 wait_for(lambda im:change(night,im)>.12 and not visible(im),60,"System Monitor did not open")
                 time.sleep(6)
-                evidence("Monitor",sample())
+                monitor=sample()
+                evidence("Monitor",monitor.copy())
+                # Catch the large red missing-sensors strip seen on the stock
+                # page in this specific Plasma theme and offline VM.
+                assert pixels(monitor,(71,42,47))<9000, "Check monitor sensor warning"
+                assert pixels(monitor,(21,22,24))>30000, "Check monitor overview content"
+                print("PASS diskless live overview visual checks",flush=True)
                 key("alt-f4")
                 wait_for(visible,35,"Did not return from System Monitor")
                 print("PASS System Monitor window opened and closed",flush=True)
