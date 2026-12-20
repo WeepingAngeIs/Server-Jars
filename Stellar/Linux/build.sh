@@ -13,10 +13,10 @@ mkdir -p "$iso/live" "$iso/boot/grub" "$base/root"
 cp Dockerfile configure.sh packages.txt "$base/"
 cp -r desktop "$base/"
 python3 art.py "$base/generated"
-docker build --progress=plain -q --iidfile "$base/image" "$base" > "$base/build.log" 2>&1 || { tail -85 "$base/build.log"; exit 1; }
+docker build --progress=plain --iidfile "$base/image" "$base" > "$base/build.log" 2>&1 || { tail -85 "$base/build.log"; exit 1; }
 container=$(docker create "$(cat "$base/image")" /bin/true)
 trap 'docker rm -v "$container" >/dev/null' EXIT
-docker export "$container" | sudo tar --numeric-owner -C "$base/root" -xf -
+docker export "$container" | sudo tar --numeric-owner --exclude=.dockerenv -C "$base/root" -xf -
 root="$base/root"
 # Do not import the builder's DNS, network or machine identity.
 printf 'stellar\n' | sudo tee "$root/etc/hostname" >/dev/null

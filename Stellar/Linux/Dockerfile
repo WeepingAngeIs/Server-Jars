@@ -1,7 +1,7 @@
 # Assembly environment for the read-only live system, never the runtime.
 FROM debian:trixie-slim@sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747
 COPY packages.txt /tmp/packages.txt
-RUN set -eu; export DEBIAN_FRONTEND=noninteractive; \
+RUN set -eux; export DEBIAN_FRONTEND=noninteractive; \
     echo 'Acquire::Retries "4";' > /etc/apt/apt.conf.d/80stellar; \
     apt-get update -qq; \
     apt-get -y --no-install-recommends -o Dpkg::Use-Pty=0 install $(cat /tmp/packages.txt) >/tmp/install.log || { tail -80 /tmp/install.log; exit 1; }; \
