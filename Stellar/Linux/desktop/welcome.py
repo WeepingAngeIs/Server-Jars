@@ -63,6 +63,10 @@ class Home(QWidget):
             QShortcut(QKeySequence(key),self,activated=button.click)
             apps.addWidget(button)
         root.addLayout(apps)
+        temps=QPushButton(QIcon.fromTheme("temperature-normal"),"Show temperatures   ·   Alt+T")
+        temps.clicked.connect(self.temperatures)
+        QShortcut(QKeySequence("Alt+T"),self,activated=temps.click)
+        root.addWidget(temps)
         label=QLabel("Wallpaper")
         label.setObjectName("label")
         root.addWidget(label)
@@ -99,6 +103,14 @@ class Home(QWidget):
         self.attempt=0
         if not self.first.exists():
             QTimer.singleShot(350,self.setup)
+
+    def temperatures(self):
+        from heat import Temperatures
+        if not hasattr(self,"heat"):
+            self.heat=Temperatures(self)
+        self.heat.show()
+        self.heat.raise_()
+        self.heat.activateWindow()
 
     def launch(self,exe):
         ok,_=QProcess.startDetached("/usr/bin/"+exe,[])

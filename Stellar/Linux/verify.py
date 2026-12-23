@@ -150,6 +150,15 @@ with tempfile.TemporaryDirectory() as folder:
                 key("alt-f4")
                 wait_for(visible,35,"Did not return from System Monitor")
                 print("PASS System Monitor window opened and closed",flush=True)
+                key("alt-t")
+                wait_for(lambda im:pixels(im,(142,221,224))>900 and change(night,im)>.03,
+                         40,"Temperatures did not open")
+                time.sleep(2)
+                evidence("Temperatures",sample())
+                key("esc")
+                wait_for(lambda im:visible(im) and pixels(im,(142,221,224))<900,
+                         30,"Did not return from Temperatures")
+                print("PASS temperatures opened and closed from keyboard",flush=True)
                 key("alt-s")
                 wait_for(lambda im:change(night,im)>.12 and not visible(im),60,"Settings did not open")
                 time.sleep(5)

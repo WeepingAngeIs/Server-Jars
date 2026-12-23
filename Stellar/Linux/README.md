@@ -8,6 +8,7 @@ The Stellar menu opens Dolphin, System Monitor and Settings. Pick a wallpaper fo
 | --- | --- |
 | Alt+F | Open Files |
 | Alt+M | Open System Monitor |
+| Alt+T | Show temperatures and CPU throttle controls |
 | Alt+S | Open Settings |
 | Alt+B / Alt+N | Choose Blossom / Moonlight |
 | Escape | Dismiss the welcome window |
@@ -15,6 +16,14 @@ The Stellar menu opens Dolphin, System Monitor and Settings. Pick a wallpaper fo
 System Monitor opens with an overview for diskless sessions. It shows CPU, physical memory, system versions and running applications. The standard Processes and History pages remain available. No process monitor is launched at startup.
 
 For a manual test use a new disposable virtual machine with 2 CPUs and 4 GiB of memory. Select the built ISO as the only optical drive with no hard disks, network, shared folders or device passthrough. Leave the physical computer's boot and firmware settings alone. Start the guest and select the live desktop. The guest session starts automatically and has no configured password or administrator account for interactive use. Close the VM to discard the entire session.
+
+## Temperatures
+
+Read available Linux hardware sensors on demand. Live samples every six seconds only in the foreground. Peak means the highest observed sample since opening or resetting. Use °F or °C without rereading the sensors. Closing the panel clears the samples. ACPI zones are separate from CPU readings.
+
+On a supported Intel system the optional **CPU throttle target** uses the [kernel TCC Offset cooling device](https://github.com/torvalds/linux/blob/v6.12/drivers/thermal/intel/intel_tcc_cooling.c) and one package with a valid coretemp critical temperature. Selecting a lower target can reduce game performance and cannot prevent transient spikes. Stellar limits the offset to the smaller of the kernel maximum and 25 °C and never selects a target below 70 °C. Only a confirmed action asks for administrator approval. The helper checks the target again and verifies the resulting offset. Restore returns to the original setting if the last change still matches during this boot. No startup service or automatic reapplication.
+
+The offline guest has no administrator account or physical sensors. Expect unavailable controls there. The synthetic tests exercise simulated devices, bounds, failures and restoration. They cannot establish firmware support or cooling performance. Run them with `python3 -B test_thermals.py -v`.
 
 ## Building in isolation
 

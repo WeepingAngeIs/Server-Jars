@@ -5,7 +5,10 @@ test -f /usr/share/stellar/welcome.py
 test -f /usr/share/stellar/night.png
 test -f /usr/share/stellar/bloom.png
 test -f /usr/share/stellar/stellar.svg
-python3 -m py_compile /usr/share/stellar/welcome.py
+python3 -m py_compile /usr/share/stellar/*.py
+chown root:root /usr/share/stellar /usr/share/stellar/target.py
+chmod 755 /usr/share/stellar /usr/share/stellar/target.py
+test -x /usr/bin/pkexec
 install -m 644 /usr/share/stellar/stellar.desktop /usr/share/applications/stellar.desktop
 for entry in stellar org.kde.dolphin org.kde.plasma-systemmonitor systemsettings org.kde.konsole; do
     test -r "/usr/share/applications/$entry.desktop"

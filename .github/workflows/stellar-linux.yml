@@ -20,6 +20,8 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: Stellar/Linux
+      - name: Test readings and throttle controls with synthetic devices
+        run: python3 -B test_thermals.py -v
       - name: Prepare the disposable Linux builder
         run: |
           sudo apt-get update -qq
