@@ -25,7 +25,9 @@ On a supported Intel system the optional **CPU throttle target** uses the [kerne
 
 The offline guest has no administrator account or physical sensors. Expect unavailable controls there. The synthetic tests exercise simulated devices, bounds, failures and restoration. They cannot establish firmware support or cooling performance. Run them with `python3 -B test_thermals.py -v`. The build also exercises the panel with an unprivileged, offline simulated device in a separate read-only container. No test driver or simulated values enter the live image.
 
-The kernel comes from [Debian trixie-backports](https://backports.debian.org/Instructions/) for newer CPU families. The build logs the actual version and available TCC module aliases. The kernel still requires programmable, unlocked firmware. A listed processor family alone does not establish a usable control.
+When the cooling device is absent, the panel checks for one Intel device bound to the kernel's [processor thermal PCI driver](https://github.com/torvalds/linux/blob/v7.3/drivers/thermal/intel/int340x_thermal/processor_thermal_device.c) with a readable `tcc_offset_degree_celsius` control. This interface can expose a readable target even when the firmware forbids a change. The kernel enforces hardware limits and a refused write never counts as success. Stellar never tries a second write path after rejection.
+
+The kernel comes from [Debian trixie-backports](https://backports.debian.org/Instructions/) for newer CPU families. The build checks for coretemp and an Arrow Lake family thermal module alias. The kernel still requires programmable, unlocked firmware. A listed processor family alone does not establish a usable control.
 
 ## Building in isolation
 

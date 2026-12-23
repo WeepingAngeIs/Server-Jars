@@ -195,7 +195,7 @@ class Temperatures(QDialog):
         same=getattr(self,"device",None)==d
         self.device,self.original=d,old
         self.title.setText("CPU throttle target   ·   "+(both(d.current) if d else "Unavailable"))
-        self.explain.setText("The CPU can slow down at this target. Brief spikes can still occur. Changes need administrator approval."
+        self.explain.setText("The CPU can slow down at this target. Brief spikes can still occur. Changes need administrator approval and unlocked firmware."
                              if d else "No adjustable Intel TCC interface detected. Thermal controls stay off.")
         selectable=d is not None and d.offset<d.ceiling
         self.pick.setEnabled(selectable)
@@ -249,7 +249,7 @@ class Temperatures(QDialog):
     def finished_write(self,code,*_):
         self.writing=False
         self.result.setText("Target verified by read-back." if code==0 else
-            "Target unconfirmed. Check authorization and refresh before retrying.")
+            "Target unconfirmed. Check authorization or firmware limits and refresh.")
         self.refresh.setEnabled(True)
         self.read()
         self.schedule()

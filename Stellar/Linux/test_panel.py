@@ -35,7 +35,7 @@ class FakeProcess(QProcess):
         QTimer.singleShot(0,lambda:panel.finished_write(0))
 
 with tempfile.TemporaryDirectory() as tmp:
-    root=Path(tmp)
+    root=Path(tmp)/"class"
     state=root/"state"
 
     def put(folder,**entries):
@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory() as tmp:
         temp1_crit=105000,temp2_label="Core 2",temp2_input=65000)
     put("hwmon/hwmon1",name="amdgpu",temp1_label="edge",temp1_input=63000,fan1_input=2300)
     put("hwmon/hwmon2",name="nvme",temp1_label="Composite",temp1_input=44000)
-    put("thermal/cooling_device1",type="TCC Offset",cur_state=5,max_state=63)
+    put("../bus/pci/drivers/proc_thermal_pci/0000:00:00.1",vendor="0x8086",tcc_offset_degree_celsius=5)
     original_scan=thermals.scan
     original_probe=target.probe
     original_previous=target.previous

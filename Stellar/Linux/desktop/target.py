@@ -3,6 +3,7 @@
 from pathlib import Path
 from typing import NamedTuple
 import os
+import re
 import sys
 
 STATE = Path("/run/stellar-thermal-original")
@@ -27,10 +28,26 @@ def probe(root=ROOT):
                 candidates.append(d)
         except OSError:
             continue
-    if len(candidates)!=1:
+    if len(candidates)>1:
         return None
     try:
-        dev=candidates[0]
+        if candidates:
+            dev=candidates[0]
+            control=dev/"cur_state"
+            limit=int((dev/"max_state").read_text())
+        else:
+            # Some distributions provide the processor thermal PCI interface
+            # instead. Only use devices bound to Intel's driver. The kernel
+            # enforces the hardware range and checks the firmware lock on write.
+            driver=root.parent/"bus"/"pci"/"drivers"/"proc_thermal_pci"
+            paths=[d/"tcc_offset_degree_celsius" for d in driver.glob("*")
+                   if re.fullmatch(r"[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]",d.name)
+                   and (d/"vendor").read_text().strip()=="0x8086"
+                   and (d/"tcc_offset_degree_celsius").is_file()]
+            if len(paths)!=1:
+                return None
+            control=paths[0]
+            limit=25
         packages=[]
         for d in (root/"hwmon").glob("hwmon*"):
             if (d/"name").read_text().strip() != "coretemp":
@@ -49,11 +66,10 @@ def probe(root=ROOT):
         if tj%1000 or not 85000<=tj<=110000 or not 1000<=measured<=150000:
             return None
         tj//=1000
-        offset=int((dev/"cur_state").read_text())
-        limit=int((dev/"max_state").read_text())
-        if not 0<=offset<=limit<=63:
+        offset=int(control.read_text())
+        if not 0<=offset<=limit<=127:
             return None
-        return Target(dev/"cur_state", tj, offset, min(limit,25,tj-70))
+        return Target(control, tj, offset, min(limit,25,tj-70))
     except (OSError,ValueError):
         return None
 

@@ -14,7 +14,8 @@ class Fixture(unittest.TestCase):
     def setUp(self):
         folder=tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.root=Path(folder.name)
+        self.root=Path(folder.name)/"class"
+        self.root.mkdir()
         self.state=self.root/"original"
 
     def put(self,sub,**entries):
@@ -92,6 +93,37 @@ class Fixture(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"Read-back"):
                 self.change("apply",100,85)
         self.change("restore",85,100)
+        self.assertEqual(target.probe(self.root).current,100)
+
+    @unittest.skipIf(sys.platform=="win32","PCI slot names require colons on disk")
+    def test_pci_interface_and_ambiguity(self):
+        self.put("hwmon/hwmon1",name="coretemp",temp1_label="Package id 0",
+                 temp1_input=58000,temp1_crit=100000)
+        slot="../bus/pci/drivers/proc_thermal_pci/0000:00:00.1"
+        node=self.put(slot,vendor="0xffff",tcc_offset_degree_celsius=10)/"tcc_offset_degree_celsius"
+        self.assertIsNone(target.probe(self.root))
+        self.put(slot,vendor="0x8086")
+        self.change("apply",90,80)
+        self.assertEqual(node.read_text().strip(),"20")
+        self.change("restore",80,90)
+        self.assertEqual(node.read_text().strip(),"10")
+        self.put(slot[:-1]+"2",vendor="0x8086",tcc_offset_degree_celsius=10)
+        self.assertIsNone(target.probe(self.root))
+
+    def test_locked_interface(self):
+        self.setup_cpu()
+        with patch.object(Path,"open",autospec=True,side_effect=PermissionError("locked")):
+            self.assertIsNone(target.probe(self.root))
+        normal=Path.open
+        def guarded(path,*args,**kwargs):
+            if path==self.node and args and args[0]=="w":
+                raise PermissionError("locked")
+            return normal(path,*args,**kwargs)
+        with patch.object(Path,"open",guarded):
+            with self.assertRaises(PermissionError):
+                self.change("apply",100,80)
+        self.assertFalse(self.state.exists())
+        self.assertFalse(self.state.with_suffix(".pending").exists())
         self.assertEqual(target.probe(self.root).current,100)
 
     def test_kernel_limits_and_ambiguity(self):

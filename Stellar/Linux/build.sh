@@ -32,8 +32,11 @@ sudo install -m 644 "$root"/boot/vmlinuz-* "$iso/live/vmlinuz"
 sudo install -m 644 "$root"/boot/initrd.img-* "$iso/live/initrd.img"
 cp "$root/usr/share/stellar/packages.list" out/
 wc -l out/packages.list
-grep -E 'CONFIG_(INTEL_TCC_COOLING|SENSORS_CORETEMP)=' "$root"/boot/config-* || true
-grep -i 'intel_tcc_cooling' "$root"/usr/lib/modules/*/modules.alias | head -35 || true
+grep -E 'CONFIG_(INTEL_TCC_COOLING|INTEL_TCC|INT340X_THERMAL|SENSORS_CORETEMP)=' "$root"/boot/config-*
+grep -E 'CONFIG_SENSORS_CORETEMP=[my]' "$root"/boot/config-*
+grep -iE 'intel_tcc_cooling|processor_thermal_device_pci$' "$root"/usr/lib/modules/*/modules.alias || true
+grep -iE '0000ad03.*processor_thermal_device_pci$|model:00c6:.*intel_tcc_cooling$' "$root"/usr/lib/modules/*/modules.alias
+echo 'PASS packaged thermal driver match for Arrow Lake family (device support still required)'
 grep -E '^(linux-image-[0-9]|plasma-desktop |plasma-workspace |dolphin |kwin-x11 )' out/packages.list
 sudo mksquashfs "$root" "$iso/live/filesystem.squashfs" -noappend -no-progress -comp zstd -Xcompression-level 6 -e boot
 cp grub.cfg "$iso/boot/grub/"
