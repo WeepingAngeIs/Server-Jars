@@ -1,4 +1,4 @@
-linux-image-amd64 initramfs-tools live-boot live-boot-initramfs-tools
+linux-image-amd64/trixie-backports initramfs-tools live-boot live-boot-initramfs-tools
 systemd-sysv systemd-timesyncd dbus-user-session libpam-systemd udev
 ca-certificates iproute2 procps less nano bash-completion
 xserver-xorg-core xserver-xorg-input-libinput x11-xkb-utils xkb-data

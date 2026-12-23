@@ -14,6 +14,9 @@ cp Dockerfile configure.sh packages.txt "$base/"
 cp -r desktop "$base/"
 python3 art.py "$base/generated"
 docker build --progress=plain --iidfile "$base/image" "$base" > "$base/build.log" 2>&1 || { tail -85 "$base/build.log"; exit 1; }
+docker run --rm -i --user 1000:1000 --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+    --tmpfs /tmp:rw,nosuid,nodev,noexec -e QT_QPA_PLATFORM=offscreen -w /usr/share/stellar \
+    "$(cat "$base/image")" /usr/bin/python3 -B - < test_panel.py
 container=$(docker create "$(cat "$base/image")" /bin/true)
 trap 'docker rm -v "$container" >/dev/null' EXIT
 docker export "$container" | sudo tar --numeric-owner --exclude=.dockerenv -C "$base/root" -xf -
@@ -29,6 +32,8 @@ sudo install -m 644 "$root"/boot/vmlinuz-* "$iso/live/vmlinuz"
 sudo install -m 644 "$root"/boot/initrd.img-* "$iso/live/initrd.img"
 cp "$root/usr/share/stellar/packages.list" out/
 wc -l out/packages.list
+grep -E 'CONFIG_(INTEL_TCC_COOLING|SENSORS_CORETEMP)=' "$root"/boot/config-* || true
+grep -i 'intel_tcc_cooling' "$root"/usr/lib/modules/*/modules.alias | head -35 || true
 grep -E '^(linux-image-[0-9]|plasma-desktop |plasma-workspace |dolphin |kwin-x11 )' out/packages.list
 sudo mksquashfs "$root" "$iso/live/filesystem.squashfs" -noappend -no-progress -comp zstd -Xcompression-level 6 -e boot
 cp grub.cfg "$iso/boot/grub/"

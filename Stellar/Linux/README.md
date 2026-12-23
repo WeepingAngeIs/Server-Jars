@@ -23,7 +23,9 @@ Read available Linux hardware sensors on demand. Live samples every six seconds 
 
 On a supported Intel system the optional **CPU throttle target** uses the [kernel TCC Offset cooling device](https://github.com/torvalds/linux/blob/v6.12/drivers/thermal/intel/intel_tcc_cooling.c) and one package with a valid coretemp critical temperature. Selecting a lower target can reduce game performance and cannot prevent transient spikes. Stellar limits the offset to the smaller of the kernel maximum and 25 °C and never selects a target below 70 °C. Only a confirmed action asks for administrator approval. The helper checks the target again and verifies the resulting offset. Restore returns to the original setting if the last change still matches during this boot. No startup service or automatic reapplication.
 
-The offline guest has no administrator account or physical sensors. Expect unavailable controls there. The synthetic tests exercise simulated devices, bounds, failures and restoration. They cannot establish firmware support or cooling performance. Run them with `python3 -B test_thermals.py -v`.
+The offline guest has no administrator account or physical sensors. Expect unavailable controls there. The synthetic tests exercise simulated devices, bounds, failures and restoration. They cannot establish firmware support or cooling performance. Run them with `python3 -B test_thermals.py -v`. The build also exercises the panel with an unprivileged, offline simulated device in a separate read-only container. No test driver or simulated values enter the live image.
+
+The kernel comes from [Debian trixie-backports](https://backports.debian.org/Instructions/) for newer CPU families. The build logs the actual version and available TCC module aliases. The kernel still requires programmable, unlocked firmware. A listed processor family alone does not establish a usable control.
 
 ## Building in isolation
 
