@@ -127,7 +127,7 @@ try{
         foreach($zoom in 90,100,110,125,150){
             Invoke-StellarMethod 'ChangeScale' @($zoom)
             Update-StellarView
-            foreach($tag in 'Start','System status','Calendar','Quiet mode','Pinned Sketch','Close Task Manager','Picture Task Manager','Move Task Manager','Top processes','PC CPU','PC Memory'){
+            foreach($tag in 'Start','System status','Calendar','Quiet mode','Pinned Sketch','Close Task Manager','Picture Task Manager','Move Task Manager','Top processes','Show temperatures','PC CPU','PC Memory'){
                 Assert-StellarReachable $tag
                 $checks++
             }

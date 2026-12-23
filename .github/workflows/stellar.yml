@@ -26,6 +26,9 @@ jobs:
       - name: Check Game Room, favorites and picture visibility
         shell: powershell
         run: ./Stellar/tests/GameRoomChecks.ps1
+      - name: Test on-demand sensor panel and simulated read-only bridge
+        shell: powershell
+        run: ./Stellar/tests/ThermalChecks.ps1
       - name: Check Task Manager comparisons with synthetic measurements
         shell: powershell
         run: ./Stellar/tests/MonitorExtras.ps1

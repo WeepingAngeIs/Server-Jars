@@ -297,6 +297,7 @@ namespace Stellar {
 
         ProcessView processView;
         void Monitor(Panel body){
+            EndThermals();
             if(processView!=null){processView.Clear();processView=null;}
             var tabs=new WrapPanel();body.Children.Add(tabs);
             var page=new StackPanel();body.Children.Add(page);
@@ -304,19 +305,23 @@ namespace Stellar {
             var overview=Btn("Task overview","Overview",()=>select(0));
             var processes=Btn("Top processes","Top processes",()=>select(1));
             var compare=Btn("Compare readings","Compare",()=>select(2));
-            foreach(var button in new[]{overview,processes,compare}){
+            var heat=Btn("Show temperatures","Show temperatures",()=>select(3));
+            foreach(var button in new[]{overview,processes,compare,heat}){
                 button.Padding=new Thickness(7,5,7,5);
                 tabs.Children.Add(button);
                 if(button!=overview && !Running){button.IsEnabled=false;button.Opacity=.55;}
             }
             select=tab=>{
                 if(tab!=0 && !Running)return;
+                EndThermals();
                 if(processView!=null){processView.Clear();processView=null;}
                 page.Children.Clear();sample=null;
                 var inactive=B(Night?"#C03C304C":"#80FFFFFF");
                 overview.Background=tab==0?B(Selection):inactive;
                 processes.Background=tab==1?B(Selection):inactive;
                 compare.Background=tab==2?B(Selection):inactive;
+                heat.Background=tab==3?B(Selection):inactive;
+                if(tab==3){temperatures=new ThermalPanel(this,page);return;}
                 if(tab==1){processView=new ProcessView(this,page);return;}
                 if(tab==2){Comparison(page);return;}
                 if(Running && IsShown(Tasks))MonitorCards(page);
@@ -324,6 +329,7 @@ namespace Stellar {
                 MonitorWindows(page);
             };
             body.IsVisibleChanged+=delegate {
+                if(!body.IsVisible && temperatures!=null && temperatures.Page==page)EndThermals();
                 if(!body.IsVisible && processView!=null && processView.Page==page){
                     processView.Clear();processView=null;
                 }

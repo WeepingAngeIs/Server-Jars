@@ -224,7 +224,7 @@ namespace Stellar {
             };
             scene.MouseLeftButtonDown+=(s,e)=>{if(e.OriginalSource==scene || e.OriginalSource==icons)Menu(false);};
             PreviewKeyDown+=(s,e)=>{if(e.Key==System.Windows.Input.Key.F5){e.Handled=true;ReloadShortcuts();}};
-            Closed+=delegate { closed=true;tick.Stop();hide.Stop();Landscape.Petals(petals,false); };
+            Closed+=delegate { closed=true;EndThermals();tick.Stop();hide.Stop();Landscape.Petals(petals,false); };
             PreviewKeyDown+=(sender,e)=>{Wake();if(Shortcut(e.Key,Keyboard.Modifiers))e.Handled=true;};
             windows.MouseDown+=delegate {Menu(false);};
             Redraw();
@@ -240,7 +240,7 @@ namespace Stellar {
                     if(IsShown(Tasks))Fill(Tasks);
                 }
             } else {
-                tick.Stop();hide.Stop();toast.Visibility=Visibility.Collapsed;sample=null;
+                tick.Stop();hide.Stop();toast.Visibility=Visibility.Collapsed;sample=null;EndThermals();
                 foreach(var f in frames.Values)f.BeginAnimation(OpacityProperty,null);
                 start.BeginAnimation(OpacityProperty,null);
             }

@@ -17,7 +17,8 @@ $originalPackage=@(
     'Monitor.cs','Pictures.cs','Play.cs',
     'Open.cmd','Stellar.ps1','example.json','Session.cs','Storage.cs','Desktop.cs'
 )
-$package=$originalPackage+@('GameRoom.cs')
+$roomPackage=$originalPackage+@('GameRoom.cs')
+$package=$roomPackage+@('Thermal.cs')
 if ($Action -eq 'Files') { $package; return }
 if ($PSVersionTable.PSEdition -ne 'Desktop') { throw 'Use Install.cmd with Windows PowerShell 5.1.' }
 $configs=@('Desktop.local.json','Desktop.layout.json','Local.json')
@@ -79,9 +80,10 @@ function Get-StellarState([string]$Folder) {
     Assert-StellarContents $links $entries.Keys
     $names=$originalPackage
     if (Test-StellarEntry $Folder 'GameRoom.cs') {
-        $names=$package
+        $names=$roomPackage
+        if (Test-StellarEntry $Folder 'Thermal.cs') {$names=$package}
         if (Test-StellarEntry $Folder $previous) {$names+=@($previous)}
-    } elseif (Test-StellarEntry $Folder $previous) {
+    } elseif ((Test-StellarEntry $Folder $previous) -or (Test-StellarEntry $Folder 'Thermal.cs')) {
         throw 'Incomplete update. No files were replaced.'
     }
     $marker=[IO.Path]::Combine($Folder,$receipt)

@@ -33,7 +33,7 @@ function Assert-StellarFileText($path,$text) {
 function Assert-StellarIntact {
     if (!(Test-Path -LiteralPath $app) -or !(Test-Path -LiteralPath $menu)) {throw 'A rejected action changed the active installation.'}
 }
-function New-StellarLegacyCopy {
+function New-StellarLegacyCopy([switch]$Room) {
     # Rebuild the original 26-file receipt independently, including the original
     # shortcut order. The application files are inert synthetic stand-ins.
     $legacy=@(
@@ -43,6 +43,7 @@ function New-StellarLegacyCopy {
         'Monitor.cs','Pictures.cs','Play.cs',
         'Open.cmd','Stellar.ps1','example.json','Session.cs','Storage.cs','Desktop.cs'
     )
+    if ($Room) {$legacy+=@('GameRoom.cs')}
     [void][IO.Directory]::CreateDirectory($app)
     [void][IO.Directory]::CreateDirectory($menu)
     $lines=@('Stellar.Desktop/1')
@@ -185,6 +186,16 @@ if ($copies.Count -ne 2 -or $copies -notcontains 'third layout' -or $copies -not
 }
 Invoke-StellarKit Uninstall | Out-Null
 Write-Output 'PASS read-only update plans, legacy receipt, existing and absent preferences, two updates and two undos'
+
+New-StellarFixture
+New-StellarLegacyCopy -Room
+Invoke-StellarKit Update | Out-Null
+if (!(Test-Path -LiteralPath (Join-Path $app 'Thermal.cs'))) {throw 'Thermal update missing.'}
+Assert-StellarFileText (Join-Path $app 'Desktop.layout.json') 'original layout'
+Invoke-StellarKit UndoUpdate | Out-Null
+Assert-StellarFileText (Join-Path $app 'GameRoom.cs') 'earlier GameRoom.cs'
+if (Test-Path -LiteralPath (Join-Path $app 'Thermal.cs')) {throw 'Undo retained new code.'}
+Write-Output 'PASS previous Game Room package update and restore with layout intact'
 
 New-StellarFixture
 Invoke-StellarKit Install | Out-Null
