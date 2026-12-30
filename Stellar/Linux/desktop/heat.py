@@ -17,7 +17,7 @@ def both(c):
 
 
 class Temperatures(QDialog):
-    ready = pyqtSignal(object, object, object)
+    ready = pyqtSignal(int, object, object, object)
 
     def __init__(self, parent):
         super().__init__(parent)
@@ -69,12 +69,14 @@ class Temperatures(QDialog):
         row.addStretch()
         self.units=button(row,"Use °F",self.draw,True)
         self.status=label(root,"Reading available sensors…")
-        self.table=QTableWidget(0,3)
-        self.table.setHorizontalHeaderLabels(["Sensor","Current","Peak"])
+        self.table=QTableWidget(0,4)
+        self.table.setHorizontalHeaderLabels(["Sensor","Sample","Peak","Change"])
+        self.table.horizontalHeaderItem(3).setToolTip("Difference from the pinned sample. pp means percentage points.")
         header=self.table.horizontalHeader()
         header.setSectionResizeMode(0,QHeaderView.ResizeMode.Stretch)
-        for i in (1,2):
-            self.table.setColumnWidth(i,142)
+        for i in (1,2,3):
+            header.setSectionResizeMode(i,QHeaderView.ResizeMode.ResizeToContents)
+        self.table.setColumnHidden(3,True)
         self.table.verticalHeader().hide()
         self.table.setShowGrid(False)
         self.table.setAlternatingRowColors(True)
@@ -86,6 +88,9 @@ class Temperatures(QDialog):
         self.refresh=button(row,"Refresh",self.read)
         self.refresh.setObjectName("refresh")
         self.live=button(row,"Live · 6 s",self.schedule,True)
+        self.pin=button(row,"Pin sample",self.toggle_pin)
+        self.pin.setEnabled(False)
+        self.pin.setToolTip("Keep this reading for comparison. Refresh after playing to see the change.")
         button(row,"Reset peaks",self.reset)
         row.addStretch()
         button(row,"Close",self.reject)
@@ -112,27 +117,37 @@ class Temperatures(QDialog):
         self.timer.timeout.connect(self.read)
         self.ready.connect(self.received)
         self.reading=self.writing=False
+        self.session=0
+        self.last=self.pinned_at=""
+        self.baseline={}
+        self.peak_times={}
         self.rows=[]
         self.peaks={}
         self.controls(None,None)
         size=self.screen().availableGeometry()
-        self.resize(min(625,size.width()-40),min(548,size.height()-65))
+        self.resize(min(672,size.width()-40),min(584,size.height()-65))
 
     def showEvent(self,event):
         super().showEvent(event)
         self.read()
 
     def hideEvent(self,event):
+        self.session+=1
         self.timer.stop()
         self.live.setChecked(False)
         self.rows=[]
         self.peaks={}
+        self.baseline.clear()
+        self.peak_times.clear()
+        self.last=self.pinned_at=""
+        self.controls(None,None)
+        self.result.hide()
         self.draw()
         super().hideEvent(event)
 
     def changeEvent(self,event):
         super().changeEvent(event)
-        if hasattr(self,"timer") and event.type() in (QEvent.Type.ActivationChange,QEvent.Type.WindowStateChange):
+        if hasattr(self,"session") and event.type() in (QEvent.Type.ActivationChange,QEvent.Type.WindowStateChange):
             self.schedule()
 
     def schedule(self):
@@ -140,12 +155,40 @@ class Temperatures(QDialog):
             self.timer.start()
         else:
             self.timer.stop()
+        self.describe()
+
+    def describe(self):
+        if not self.last:
+            self.status.setText("Reading available sensors…" if self.reading else "No sensor readings available in this session.")
+            return
+        details=["Sample "+self.last]
+        if self.baseline:
+            details.append("Pinned "+self.pinned_at)
+        if self.live.isChecked() and not self.timer.isActive():
+            details.append("Live paused")
+        elif self.reading:
+            details.append("Refreshing…")
+        elif not self.baseline:
+            details.append("Pin to compare after playing")
+        self.status.setText("   ·   ".join(details))
+
+    def toggle_pin(self):
+        if self.baseline:
+            self.baseline.clear()
+            self.pinned_at=""
+        elif self.rows and not self.reading:
+            self.baseline={(k,u):v for k,_,v,u in self.rows}
+            self.pinned_at=self.last
+        self.draw()
 
     def read(self):
         if self.reading or self.writing or not self.isVisible() or self.isMinimized():
             return
         self.reading=True
         self.refresh.setEnabled(False)
+        self.pin.setEnabled(False)
+        self.describe()
+        token=self.session
         def sample():
             try:
                 rows=thermals.scan()
@@ -153,42 +196,57 @@ class Temperatures(QDialog):
                 old=target.previous(d) if d else None
             except (OSError,ValueError,RuntimeError):
                 rows,d,old=[],None,None
-            self.ready.emit(rows,d,old)
+            self.ready.emit(token,rows,d,old)
         Thread(target=sample,daemon=True).start()
 
-    def received(self,rows,d,old):
+    def received(self,token,rows,d,old):
         self.reading=False
         self.refresh.setEnabled(not self.writing)
         if not self.isVisible() or self.writing:
             return
+        if token!=self.session:
+            self.read()
+            return
         self.rows=rows
+        self.last=datetime.now().strftime("%H:%M:%S") if rows else ""
+        self.baseline={(k,u):self.baseline[k,u] for k,_,v,u in rows if (k,u) in self.baseline}
+        self.peak_times={k:self.last if k not in self.peaks or v>self.peaks[k]
+                         else self.peak_times[k] for k,_,v,_ in rows}
         self.peaks=thermals.update(rows,self.peaks)
-        self.status.setText(("Sampled "+datetime.now().strftime("%H:%M:%S")+"  ·  Peaks use visible samples only."
-                             if rows else "No sensor readings available in this session."))
         self.draw()
         self.controls(d,old)
 
     def reset(self):
         self.peaks=thermals.update(self.rows,{})
+        self.peak_times={k:self.last for k in self.peaks}
         self.draw()
 
     def draw(self):
         imperial=self.units.isChecked()
         self.units.setText("Use °C" if imperial else "Use °F")
-        entries=[(name,thermals.fmt(v,u,imperial),thermals.fmt(self.peaks[k],u,imperial))
-                 for k,name,v,u in self.rows]
+        self.describe()
+        self.pin.setEnabled(bool(self.rows) and not self.reading and not self.writing)
+        self.pin.setText("Unpin" if self.baseline else "Pin sample")
+        self.table.setColumnHidden(3,not self.baseline)
+        entries=[(k,name,thermals.fmt(v,u,imperial),thermals.fmt(self.peaks[k],u,imperial),
+                  thermals.delta(v,self.baseline.get((k,u)),u,imperial)) for k,name,v,u in self.rows]
         for prefix in ("GPU","CPU"):
             if not any(n.startswith(prefix) and u=="°C" for k,n,v,u in self.rows):
-                entries.insert(0,(prefix,"Unavailable","—"))
+                entries.insert(0,(None,prefix,"Unavailable","—","—"))
         self.table.setRowCount(len(entries))
-        for i,row in enumerate(entries):
+        for i,(key,*row) in enumerate(entries):
             for j,value in enumerate(row):
                 cell=QTableWidgetItem(value)
-                cell.setToolTip(value)
+                if j==2 and key in self.peak_times:
+                    cell.setToolTip("Peak at "+self.peak_times[key]+" · "+value)
+                elif j==3 and value!="—":
+                    cell.setToolTip("Change since "+self.pinned_at+" · "+value)
+                else:
+                    cell.setToolTip(value)
                 if j:
                     cell.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                     if value not in ("Unavailable","—"):
-                        cell.setForeground(QColor("#8edde0" if j==1 else "#ffb4d9"))
+                        cell.setForeground(QColor({1:"#8edde0",2:"#ffb4d9",3:"#dbc0ff"}[j]))
                 self.table.setItem(i,j,cell)
 
     def controls(self,d,old):

@@ -11,6 +11,14 @@ import thermals
 
 
 class Fixture(unittest.TestCase):
+    def test_display_changes(self):
+        self.assertEqual(thermals.delta(60,70,"°C",True),"-18.0 °F")
+        self.assertEqual(thermals.delta(64,60,"°C",False),"+4.0 °C")
+        self.assertEqual(thermals.delta(10,90,"%",False),"-80 pp")
+        self.assertEqual(thermals.delta(3100,3000,"RPM",True),"+100 RPM")
+        self.assertEqual(thermals.delta(1.21,1.22,"GiB",True),"0.0 GiB")
+        self.assertEqual(thermals.delta(81,None,"°C",False),"—")
+
     def setUp(self):
         folder=tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)

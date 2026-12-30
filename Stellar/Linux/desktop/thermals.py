@@ -105,6 +105,21 @@ def fmt(value,unit,imperial):
     return (f"{value:.1f}" if unit in ("°F","°C","GiB") else f"{value:.0f}")+" "+unit
 
 
+def delta(value,baseline,unit,imperial):
+    """Temperature differences have a scale factor but no Fahrenheit offset."""
+    if baseline is None:
+        return "—"
+    diff=value-baseline
+    if unit=="°C" and imperial:
+        diff,unit=diff*1.8,"°F"
+    if unit=="%":
+        unit="pp"
+    precision=1 if unit in ("°F","°C","GiB") else 0
+    shown=round(diff,precision)
+    sign="+" if shown>0 else ""
+    return f"{sign}{shown or 0:.{precision}f} {unit}"
+
+
 def update(rows,peaks):
     # A disappeared sensor must not leave an old value on the screen.
     return {key:max(v,peaks.get(key,v)) for key,_,v,_ in rows}

@@ -1,6 +1,7 @@
 """Run via stdin as an unprivileged user with an ephemeral /tmp, never in the ISO."""
 import base64
 from pathlib import Path
+from threading import Event
 import tempfile
 import time
 from unittest.mock import patch
@@ -66,14 +67,37 @@ with tempfile.TemporaryDirectory() as tmp:
         assert "176.0" in panel.fahrenheit.text()
         panel.units.click()
         assert panel.table.item(0,1).text()=="152.6 °F"
+        panel.pin.click()
+        assert not panel.table.isColumnHidden(3)
+        put("hwmon/hwmon0",temp1_input=62000,temp2_input=61000)
+        put("hwmon/hwmon1",temp1_input=67000,fan1_input=2500)
+        panel.refresh.click()
+        wait()
+        assert panel.table.item(0,3).text()=="-9.0 °F"
+        assert "Peak at " in panel.table.item(0,2).toolTip()
         panel.units.click()
-        panel.status.setText("SIMULATED HARDWARE   ·   Control test only")
+        assert panel.table.item(0,3).text()=="-5.0 °C"
+        panel.status.setText("SIMULATED HARDWARE   ·   Changes since pinned sample")
         app.processEvents()
         path=root/"panel.jpg"
         assert panel.grab().save(str(path),"JPEG",91)
         data=base64.b64encode(path.read_bytes()).decode("ascii")
         for i in range(0,len(data),3200):
             print("STELLAR_FRAME Simulated",i,data[i:i+3200],flush=True)
+        panel.reset()
+        assert panel.table.item(0,2).text()=="62.0 °C" and panel.table.item(0,3).text()=="-5.0 °C"
+        put("hwmon/hwmon0",temp1_fault=1)
+        panel.refresh.click()
+        wait()
+        put("hwmon/hwmon0",temp1_fault=0)
+        panel.refresh.click()
+        wait()
+        assert panel.table.item(0,3).text()=="—"
+        assert panel.table.item(0,2).text()=="62.0 °C"
+        panel.pin.click()
+        assert not panel.baseline and panel.table.isColumnHidden(3)
+        print("PASS Qt pinned sample, true Fahrenheit change, reset, lost sensor and unpin")
+        panel.pick.setValue(80)
         with patch.object(QMessageBox,"question",return_value=QMessageBox.StandardButton.No):
             panel.apply.click()
         assert not requests and target.probe().current==100
@@ -87,6 +111,26 @@ with tempfile.TemporaryDirectory() as tmp:
             wait()
             assert requests[-1]==["restore","80","100"]
             assert target.probe().current==100 and not panel.undo.isEnabled()
+        # Delay a response until the panel has closed and reopened. Only the
+        # follow-up scan may populate the new panel, including its peaks.
+        gate=Event()
+        calls=[]
+        def delayed_scan():
+            calls.append(1)
+            if len(calls)==1:
+                gate.wait(2)
+                return [("stale","CPU package",99,"°C")]
+            return original_scan(root)
+        panel.pin.click()
+        with patch.object(thermals,"scan",delayed_scan):
+            panel.refresh.click()
+            panel.close()
+            panel.show()
+            gate.set()
+            wait()
+        assert len(calls)==2 and not panel.baseline and "stale" not in panel.peaks
+        assert panel.table.item(0,1).text()=="62.0 °C"
+        print("PASS delayed sample discarded on close and immediate reopen")
         panel.live.click()
         panel.close()
         assert not panel.timer.isActive() and not panel.peaks
