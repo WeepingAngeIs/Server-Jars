@@ -198,6 +198,7 @@ namespace Stellar {
             var shortcuts=new[]{
                 new[]{"Ctrl+G","Game Room"},new[]{"Ctrl+F","Find an app in any space"},new[]{"Ctrl+Space","Start"},
                 new[]{"Ctrl+T","Task Manager"},new[]{"Ctrl+I","Settings and interface size"},new[]{"Ctrl+E","Explorer"},
+                new[]{"Ctrl+Shift+T","Open or refresh temperatures"},
                 new[]{"Ctrl+K","Calendar"},new[]{"Ctrl+Shift+Q","Pause or resume Stellar"},new[]{"Ctrl+Shift+M","Reduce motion"},
                 new[]{"Ctrl+Shift+H","Hide or show menu pictures"},new[]{"Ctrl+Tab","Switch windows. Add Shift to go back."},
                 new[]{"Ctrl+Shift+\u2190 / \u2192","Snap left or right"},new[]{"Ctrl+Shift+\u2191 / \u2193","Maximize or restore"},

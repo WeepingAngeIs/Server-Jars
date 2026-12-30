@@ -296,6 +296,14 @@ namespace Stellar {
         }
 
         ProcessView processView;
+        bool taskOverview,openTemperatures;
+        void ShowThermals(){
+            if(!Running){Notice("Resume Stellar to use temperature readings.");return;}
+            var previous=temperatures;
+            openTemperatures=true;
+            try{Open(Tasks);}finally{openTemperatures=false;}
+            if(temperatures!=null && temperatures==previous)temperatures.Refresh();
+        }
         void Monitor(Panel body){
             EndThermals();
             if(processView!=null){processView.Clear();processView=null;}
@@ -313,6 +321,7 @@ namespace Stellar {
             }
             select=tab=>{
                 if(tab!=0 && !Running)return;
+                taskOverview=tab==0;
                 EndThermals();
                 if(processView!=null){processView.Clear();processView=null;}
                 page.Children.Clear();sample=null;
@@ -334,7 +343,7 @@ namespace Stellar {
                     processView.Clear();processView=null;
                 }
             };
-            select(0);
+            select(openTemperatures && Running?3:0);
         }
 
         // One button press, one local interval. Exited and restricted processes

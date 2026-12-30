@@ -340,6 +340,7 @@ namespace Stellar {
             if(WindowShortcut(key,modifiers))return true;
             if(modifiers==ModifierKeys.None && key==System.Windows.Input.Key.F1){ShowRoomHelp();return true;}
             if(modifiers==(ModifierKeys.Control|ModifierKeys.Shift)&&key==System.Windows.Input.Key.H){TogglePictures();return true;}
+            if(modifiers==(ModifierKeys.Control|ModifierKeys.Shift)&&key==System.Windows.Input.Key.T){ShowThermals();return true;}
             if(modifiers==(ModifierKeys.Control|ModifierKeys.Shift)&&key==System.Windows.Input.Key.Q){ToggleQuiet();return true;}
             if(modifiers==ModifierKeys.Control) {
                 if(key==System.Windows.Input.Key.G){roomPage=0;Open(GameRoom);return true;}

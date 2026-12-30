@@ -51,7 +51,13 @@ function Wait-Sample {
         if(!(Read-Field 'busy' $panel)){return}
         Start-Sleep -Milliseconds 30
     }
-    throw 'Panel timed out'
+    throw "Panel timed out after $([ExampleGraphics]::Count) requests. Visible=$((Read-Field 'Page' $panel).IsVisible)."
+}
+function Invoke-HeatKey {
+    $mods=[Windows.Input.ModifierKeys]::Control -bor [Windows.Input.ModifierKeys]::Shift
+    $used=$w.GetType().GetMethod('Shortcut',$flags).Invoke($w,[object[]]@([Windows.Input.Key]::T,$mods))
+    if(!$used){throw 'Temperature shortcut not handled.'}
+    Update-Display
 }
 try{
     $field=$w.GetType().GetField('readGraphics',$flags)
@@ -104,18 +110,67 @@ try{
     if((Read-Field 'reader' $panel) -or (Read-Field 'sample') -or [ExampleGraphics]::Count -ne 1){throw 'Unexpected connection or polling.'}
     if((Get-ItemByTag 'Thermal CPU 1').Text -ne 'Unavailable'){throw 'Missing CPU misidentified.'}
     $present=$panel.GetType().GetMethod('Present',$flags)
+    $synthetic['GPU load']=61
     $present.Invoke($panel,[object[]]@($synthetic));Update-Display
+    Invoke-PanelButton 'Pin temperatures'
+    Invoke-PanelButton 'Game Room'
+    Invoke-PanelButton 'Close Game Room'
+    Invoke-PanelButton 'Task Manager'
+    if((Read-Field 'temperatures') -ne $panel -or (Read-Field 'baseline' $panel).Count -ne 5){throw 'Switching tools lost thermal session.'}
     Invoke-PanelButton 'Temperature units'
     if((Get-ItemByTag 'Thermal CPU 1').Text -ne ('176 '+[char]176+'F') -or
        (Get-ItemByTag 'Thermal Fan 1 1').Text -ne '3050 RPM'){throw 'Units or fan conversion.'}
     $synthetic['CPU']=70
+    $synthetic['Fan 1']=3250
+    $synthetic['GPU load']=54
     $present.Invoke($panel,[object[]]@($synthetic));Update-Display
+    if((Get-ItemByTag 'Thermal CPU 3').Text -ne ('-18 '+[char]176+'F') -or
+       (Get-ItemByTag 'Thermal Fan 1 3').Text -ne '+200 RPM' -or
+       (Get-ItemByTag 'Thermal GPU load 3').Text -ne '-7 pp'){throw 'Signed changes or temperature conversion failed.'}
     if((Get-ItemByTag 'Thermal CPU 2').Text -notlike '176 *'){throw 'Peak discarded.'}
     Invoke-PanelButton 'Reset temperature peaks'
     if((Get-ItemByTag 'Thermal CPU 2').Text -notlike '158 *' -or [ExampleGraphics]::Count -ne 1){throw 'Reset changed sampling.'}
-    Invoke-PanelButton 'Read temperatures';Wait-Sample
+    if((Get-ItemByTag 'Thermal CPU 3').Text -notlike '-18 *'){throw 'Reset cleared the pin.'}
+    # Exercise real process exit notification with a disposable, unprivileged
+    # local child. It has no arguments from the desktop or access to sensors.
+    $session=[Activator]::CreateInstance($type,$true)
+    $panel.GetType().GetField('reader',$flags).SetValue($panel,$session)
+    $panel.GetType().GetMethod('WatchReader',$flags).Invoke($panel,[object[]]@($session))
+    $info=[Diagnostics.ProcessStartInfo]::new([IO.Path]::Combine([Environment]::SystemDirectory,'cmd.exe'),'/d /c exit 0')
+    $info.UseShellExecute=$false;$info.CreateNoWindow=$true
+    $type.GetMethod('Watch',$flags).Invoke($session,[object[]]@([Diagnostics.Process]::Start($info)))
+    for($i=0;$i -lt 100 -and (Read-Field 'reader' $panel);$i++){Start-Sleep -Milliseconds 30;Update-Display}
+    if((Read-Field 'reader' $panel) -or (Get-ItemByTag 'Thermal CPU 1').Text -ne 'Unavailable' -or
+        (Read-Field 'baseline' $panel).ContainsKey('CPU') -or (Read-Field 'peak' $panel).ContainsKey('Fan 1') -or
+        !(Read-Field 'baseline' $panel).ContainsKey('GPU') -or [ExampleGraphics]::Count -ne 1){throw 'Expired readings, extra sampling or GPU pin loss.'}
+    Write-Output 'PASS expired CPU session removes private channels without polling or losing driver readings'
+    Invoke-HeatKey;Wait-Sample
+    if((Read-Field 'temperatures') -ne $panel -or (Get-ItemByTag 'Thermal GPU load 3').Text -ne '-13 pp'){throw 'Keyboard refresh lost comparison.'}
+    $checks=0
+    foreach($size in @(@(620,450),@(1024,720),@(1500,880))){
+        $w.Width=$size[0];$w.Height=$size[1]
+        foreach($zoom in 90,100,125,150){
+            $w.GetType().GetMethod('ChangeScale',$flags).Invoke($w,[object[]]@($zoom))
+            Update-Display
+            foreach($tag in 'Pin temperatures','Temperature units','Read temperatures','Live temperatures','Reset temperature peaks','Thermal GPU 3'){
+                $item=Get-ItemByTag $tag
+                $item.BringIntoView()
+                Update-Display
+                $center=$item.TranslatePoint([Windows.Point]::new($item.ActualWidth/2,$item.ActualHeight/2),$w)
+                $hit=$w.InputHitTest($center)
+                if(!$hit -or ($hit -ne $item -and !$item.IsAncestorOf($hit))){throw "Unreachable $tag at $zoom percent"}
+                $checks++
+            }
+        }
+    }
+    if([ExampleGraphics]::Count -ne 2 -or (Read-Field 'temperatures') -ne $panel){throw 'Scaling changed session or polled.'}
+    Write-Output "PASS $checks pinned panel hit tests, three window sizes and four scales without rereading sensors"
     if((Get-ItemByTag 'Thermal CPU 1').Text -ne 'Unavailable' -or (Read-Field 'peak' $panel).ContainsKey('CPU')){throw 'Stale CPU retained.'}
+    Invoke-PanelButton 'Pin temperatures'
+    if((Read-Field 'baseline' $panel).Count -or (Find-Element $w 'Thermal GPU 3')){throw 'Unpin retained comparison.'}
+    Write-Output 'PASS signed changes, peak reset, tool switching, keyboard refresh and unpin'
     Invoke-PanelButton 'Live temperatures'
+    if(!$w.IsActive -and (Get-ItemByTag 'Thermal status').Text -notmatch 'Live paused'){throw 'Inactive panel claimed live updates.'}
     $tick=Read-Field 'sample'
     $tick.Invoke();$tick.Invoke()
     if([ExampleGraphics]::Count -ne 2){throw 'Oversampling.'}
@@ -123,9 +178,12 @@ try{
     if([ExampleGraphics]::Count -ne 3){throw 'Live sample missing.'}
     Invoke-PanelButton 'Task overview'
     if((Read-Field 'temperatures') -or !(Read-Field 'stopped' $panel)){throw 'Leaked reader after tab change.'}
-    Invoke-PanelButton 'Show temperatures';Wait-Sample
+    Invoke-HeatKey;Wait-Sample
+    if([ExampleGraphics]::Count -ne 4){throw 'Direct keyboard access failed.'}
     Invoke-PanelButton 'Live temperatures'
     Invoke-PanelButton 'Quiet mode'
+    Invoke-HeatKey
+    if([ExampleGraphics]::Count -ne 4){throw 'Shortcut bypassed quiet suspension.'}
     if((Read-Field 'sample') -or (Read-Field 'temperatures') -or (Get-ItemByTag 'Show temperatures').IsEnabled){throw 'Quiet retained sensors.'}
     if([IO.Directory]::GetFiles($folder).Length -ne 1){throw 'Unexpected sensor data on disk.'}
     Write-Output 'PASS on-demand panel, unit switch, peak and reset, unplug, six-second tick, tab cleanup, quiet and no saved samples'

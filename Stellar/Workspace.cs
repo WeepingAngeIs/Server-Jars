@@ -205,11 +205,12 @@ namespace Stellar {
             Loaded+=delegate { UpdateActivity(); if(prefs.MenuFirst || previewStart) Menu(true);
                 if(store.Blocked) Notice("Saved layout needs review. Original file left untouched."); };
             Activated+=delegate {activity.Restart();resting=false;Motion();
+                if(temperatures!=null)temperatures.Describe();
                 if(Running && (DateTime.Now-readings.At).TotalSeconds>10)ReadStatus();};
             PreviewMouseMove+=delegate {Wake();};
             PreviewMouseDown+=delegate {if(quiet)toast.Visibility=Visibility.Collapsed;Wake();};
             PreviewMouseWheel+=delegate {Wake();};
-            Deactivated+=delegate {Motion();};
+            Deactivated+=delegate {Motion();if(temperatures!=null)temperatures.Describe();};
             StateChanged+=delegate {UpdateActivity();};
             IsVisibleChanged+=delegate {UpdateActivity();};
             scene.SizeChanged+=delegate { Motion(); };
@@ -459,7 +460,10 @@ namespace Stellar {
                 f.PreviewMouseDown+=delegate {Panel.SetZIndex(f,++front);Menu(false);};
             }
             f.Visibility=Visibility.Visible;Panel.SetZIndex(f,++front);
-            Fill(name); Bar(); if(name!=Tasks) RefreshTasks();
+            // Raising an already open temperature panel must preserve the pin
+            // and its existing connection. A minimized panel starts fresh.
+            if(name!=Tasks || entering || temperatures==null)Fill(name);
+            Bar(); if(name!=Tasks) RefreshTasks();
             if(entering)EnterPanel(f);
         }
 
@@ -634,7 +638,7 @@ namespace Stellar {
             var b=Btn("Item "+name,stack,click);b.ToolTip=Hint(name);b.Background=B(Night?"#BE40304E":"#AAFFF1F8");return b;
         }
 
-        void RefreshTasks() { if(IsShown(Tasks)) Fill(Tasks); }
+        void RefreshTasks() { if(IsShown(Tasks) && taskOverview) Fill(Tasks); }
         readonly List<double> usage=new List<double>(), allocations=new List<double>();
         void MonitorWindows(Panel body){
             Section(body,"Stellar windows");
