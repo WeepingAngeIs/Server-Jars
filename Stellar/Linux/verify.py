@@ -159,6 +159,15 @@ with tempfile.TemporaryDirectory() as folder:
                 wait_for(lambda im:visible(im) and pixels(im,(142,221,224))<900,
                          30,"Did not return from Temperatures")
                 print("PASS temperatures opened and closed from keyboard",flush=True)
+                key("alt-g")
+                wait_for(lambda im:pixels(im,(199,177,255))>900 and change(night,im)>.03,
+                         40,"Gear check did not open")
+                time.sleep(4)
+                evidence("Gear",sample())
+                key("esc")
+                wait_for(lambda im:visible(im) and pixels(im,(199,177,255))<900,30,
+                         "Did not return from Gear check")
+                print("PASS Gear check opened and closed from keyboard",flush=True)
                 key("alt-s")
                 wait_for(lambda im:change(night,im)>.12 and not visible(im),60,"Settings did not open")
                 time.sleep(5)

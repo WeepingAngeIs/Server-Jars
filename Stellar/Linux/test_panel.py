@@ -135,3 +135,37 @@ with tempfile.TemporaryDirectory() as tmp:
         panel.close()
         assert not panel.timer.isActive() and not panel.peaks
         print("PASS simulated Qt target range, conversion, cancel, apply, read-back, restore and close")
+
+import gear
+from gear_dialog import GearCheck
+
+def wait_gear():
+    until=time.monotonic()+5
+    while time.monotonic()<until:
+        app.processEvents()
+        if not check.busy:
+            return
+        time.sleep(.01)
+    raise AssertionError("Gear check timed out")
+
+def example(reveal):
+    return (("70%","Test <headphones>" if reveal else ""),("Muted · 45%",""),
+            ("6 of 8 GiB",""),("1 of 2 GiB",""))
+
+with patch.object(gear,"snapshot",side_effect=example) as read:
+    check=GearCheck(parent)
+    assert read.call_count==0
+    check.show()
+    wait_gear()
+    assert read.call_count==1 and check.cards[1][0].objectName()=="muted"
+    assert check.cards[0][1].isHidden()
+    check.names.click()
+    wait_gear()
+    assert check.cards[0][1].text()=="Test <headphones>"
+    check.names.click()
+    assert not check.cards[0][1].text() and read.call_count==2
+    check.refresh.click()
+    wait_gear()
+    check.close()
+    assert read.call_count==3 and not check.reveal and not check.stamp.text()
+    print("PASS Gear check on demand, mute, name privacy, manual refresh and close")

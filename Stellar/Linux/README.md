@@ -9,6 +9,7 @@ The Stellar menu opens Dolphin, System Monitor and Settings. Pick a wallpaper fo
 | Alt+F | Open Files |
 | Alt+M | Open System Monitor |
 | Alt+T | Show temperatures and CPU throttle controls |
+| Alt+G | Check desktop audio, display, memory and session space |
 | Alt+S | Open Settings |
 | Alt+B / Alt+N | Choose Blossom / Moonlight |
 | Escape | Dismiss the welcome window |
@@ -16,6 +17,10 @@ The Stellar menu opens Dolphin, System Monitor and Settings. Pick a wallpaper fo
 System Monitor opens with an overview for diskless sessions. It shows CPU, physical memory, system versions and running applications. The standard Processes and History pages remain available. No process monitor is launched at startup.
 
 For a manual test use a new disposable virtual machine with 2 CPUs and 4 GiB of memory. Select the built ISO as the only optical drive with no hard disks, network, shared folders or device passthrough. Leave the physical computer's boot and firmware settings alone. Start the guest and select the live desktop. The guest session starts automatically and has no configured password or administrator account for interactive use. Close the VM to discard the entire session.
+
+## Gear check
+
+Press **Alt+G** to take a snapshot, then **Ctrl+R** to refresh after switching devices. The two volume readings come from [WirePlumber](https://pipewire.pages.freedesktop.org/wireplumber/man/wpctl.html). They describe default system audio settings. No audio stream opens. A physical mute switch or an app-specific route can differ. **Show names** requests local device descriptions for this view. Close the window to clear them. Missing readings stay unavailable. The display rate is the primary desktop rate reported by Qt. Game FPS and headset refresh are separate. Free session space belongs to the temporary home filesystem. No drive is scanned.
 
 ## Temperatures
 

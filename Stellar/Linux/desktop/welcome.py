@@ -66,7 +66,13 @@ class Home(QWidget):
         temps=QPushButton(QIcon.fromTheme("temperature-normal"),"Show temperatures   ·   Alt+T")
         temps.clicked.connect(self.temperatures)
         QShortcut(QKeySequence("Alt+T"),self,activated=temps.click)
-        root.addWidget(temps)
+        tools=QHBoxLayout()
+        tools.addWidget(temps)
+        gear=QPushButton(QIcon.fromTheme("audio-headphones"),"Gear check   ·   Alt+G")
+        gear.clicked.connect(self.gear_check)
+        QShortcut(QKeySequence("Alt+G"),self,activated=gear.click)
+        tools.addWidget(gear)
+        root.addLayout(tools)
         label=QLabel("Wallpaper")
         label.setObjectName("label")
         root.addWidget(label)
@@ -103,6 +109,14 @@ class Home(QWidget):
         self.attempt=0
         if not self.first.exists():
             QTimer.singleShot(350,self.setup)
+
+    def gear_check(self):
+        from gear_dialog import GearCheck
+        if not hasattr(self,"gear"):
+            self.gear=GearCheck(self)
+        self.gear.show()
+        self.gear.raise_()
+        self.gear.activateWindow()
 
     def temperatures(self):
         from heat import Temperatures
