@@ -314,7 +314,9 @@ namespace Stellar {
             var processes=Btn("Top processes","Top processes",()=>select(1));
             var compare=Btn("Compare readings","Compare",()=>select(2));
             var heat=Btn("Show temperatures","Show temperatures",()=>select(3));
-            foreach(var button in new[]{overview,processes,compare,heat}){
+            var gearLink=Btn("Task gear","Gear check",ShowGear);
+            gearLink.ToolTip=Hint("Open or refresh Game Room audio, display and space   Ctrl+Shift+G");
+            foreach(var button in new[]{overview,processes,compare,heat,gearLink}){
                 button.Padding=new Thickness(7,5,7,5);
                 tabs.Children.Add(button);
                 if(button!=overview && !Running){button.IsEnabled=false;button.Opacity=.55;}

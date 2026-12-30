@@ -55,6 +55,7 @@ namespace Stellar {
             return new Image {Source=new DrawingImage(group),Width=112,Height=72,IsHitTestVisible=false,Margin=new Thickness(2,2,8,2)};
         }
         void Room(Panel body){
+            EndGear();
             roomStatus=null;
             if(roomSpace!="|" && !store.Spaces.Any(s=>s.Name==roomSpace))roomSpace=active.Name;
             var hero=Box(Surface,18,6);
@@ -63,18 +64,24 @@ namespace Stellar {
             var top=new DockPanel();
             var art=RoomArt();DockPanel.SetDock(art,Dock.Right);top.Children.Add(art);
             var words=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(6,0,0,0)};
-            var heading=RoomText(new[]{"Your library","Before you play","Stellar shortcuts"}[roomPage],21,true);
+            var heading=RoomText(new[]{"Your library","Before you play","Stellar shortcuts","Gear check"}[roomPage],21,true);
             words.Children.Add(heading);
-            words.Children.Add(RoomText(new[]{"Choose a card to see launch options.","Check your shortcuts or open Windows controls.","These keys work inside Stellar."}[roomPage]));
+            words.Children.Add(RoomText(new[]{"Choose a card to see launch options.","Check your shortcuts or open Windows controls.","These keys work inside Stellar.","Windows defaults. Games and VR can use other devices."}[roomPage]));
             top.Children.Add(words);hero.Child=top;body.Children.Add(hero);
             var tabs=new WrapPanel();
-            string[] titles={"Library","Before play","Shortcuts"};
+            string[] titles={"Library","Before play","Shortcuts","Gear check"};
             for(int i=0;i<titles.Length;i++){
                 int page=i;
-                tabs.Children.Add(Btn("Room "+titles[i],titles[i],()=>{roomPage=page;Fill(GameRoom);},roomPage==i));
+                var button=Btn("Room "+titles[i],titles[i],()=>{
+                    if(page==3){ShowGear();return;}
+                    roomPage=page;Fill(GameRoom);
+                },roomPage==i);
+                if(page==3){button.ToolTip=Hint("Check desktop devices and space   Ctrl+Shift+G");button.IsEnabled=!quiet;button.Opacity=quiet?.55:1;}
+                tabs.Children.Add(button);
             }
             body.Children.Add(tabs);
             if(roomPage==2){RoomHelp(body);return;}
+            if(roomPage==3){gear=new GearView(this,body,requestedGear);return;}
             var spaces=new WrapPanel {Margin=new Thickness(0,3,0,4)};
             Action<string,string> filter=(id,label)=>{
                 var b=Btn("Shelf "+id,label,()=>{roomSpace=id;Fill(GameRoom);},roomSpace==id);
@@ -199,6 +206,7 @@ namespace Stellar {
                 new[]{"Ctrl+G","Game Room"},new[]{"Ctrl+F","Find an app in any space"},new[]{"Ctrl+Space","Start"},
                 new[]{"Ctrl+T","Task Manager"},new[]{"Ctrl+I","Settings and interface size"},new[]{"Ctrl+E","Explorer"},
                 new[]{"Ctrl+Shift+T","Open or refresh temperatures"},
+                new[]{"Ctrl+Shift+G","Check audio, display and available space"},
                 new[]{"Ctrl+K","Calendar"},new[]{"Ctrl+Shift+Q","Pause or resume Stellar"},new[]{"Ctrl+Shift+M","Reduce motion"},
                 new[]{"Ctrl+Shift+H","Hide or show menu pictures"},new[]{"Ctrl+Tab","Switch windows. Add Shift to go back."},
                 new[]{"Ctrl+Shift+\u2190 / \u2192","Snap left or right"},new[]{"Ctrl+Shift+\u2191 / \u2193","Maximize or restore"},

@@ -225,7 +225,7 @@ namespace Stellar {
             };
             scene.MouseLeftButtonDown+=(s,e)=>{if(e.OriginalSource==scene || e.OriginalSource==icons)Menu(false);};
             PreviewKeyDown+=(s,e)=>{if(e.Key==System.Windows.Input.Key.F5){e.Handled=true;ReloadShortcuts();}};
-            Closed+=delegate { closed=true;EndThermals();tick.Stop();hide.Stop();Landscape.Petals(petals,false); };
+            Closed+=delegate { closed=true;EndThermals();EndGear();tick.Stop();hide.Stop();Landscape.Petals(petals,false); };
             PreviewKeyDown+=(sender,e)=>{Wake();if(Shortcut(e.Key,Keyboard.Modifiers))e.Handled=true;};
             windows.MouseDown+=delegate {Menu(false);};
             Redraw();
@@ -239,9 +239,11 @@ namespace Stellar {
                     activity.Restart();resting=false;refreshTicks=0;
                     Clock();CheckDay();ReadStatus();tick.Start();
                     if(IsShown(Tasks))Fill(Tasks);
+                    if(IsShown(GameRoom) && roomPage==3 && gear==null)Fill(GameRoom);
                 }
             } else {
                 tick.Stop();hide.Stop();toast.Visibility=Visibility.Collapsed;sample=null;EndThermals();
+                if(gear!=null)gear.Forget();
                 foreach(var f in frames.Values)f.BeginAnimation(OpacityProperty,null);
                 start.BeginAnimation(OpacityProperty,null);
             }
@@ -436,6 +438,7 @@ namespace Stellar {
         }
         void Minimize(string name) {
             if(name==Tasks)sample=null;
+            if(name==GameRoom)EndGear();
             frames[name].Visibility=Visibility.Collapsed;Bar();RefreshTasks();
         }
         internal void ClosePanel(string name) {
@@ -443,7 +446,7 @@ namespace Stellar {
             windows.Children.Remove(frames[name]);frames.Remove(name);
             if(name==Tasks) sample=null;
             if(name==SettingsPanel){checkedAt=null;wifiLink=null;}
-            if(name==GameRoom)roomStatus=null;
+            if(name==GameRoom){EndGear();roomStatus=null;}
             if(name==Options)confirm=false;
             Bar(); RefreshTasks();
         }

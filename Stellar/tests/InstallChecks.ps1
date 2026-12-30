@@ -33,7 +33,7 @@ function Assert-StellarFileText($path,$text) {
 function Assert-StellarIntact {
     if (!(Test-Path -LiteralPath $app) -or !(Test-Path -LiteralPath $menu)) {throw 'A rejected action changed the active installation.'}
 }
-function New-StellarLegacyCopy([switch]$Room) {
+function New-StellarLegacyCopy([switch]$Room,[switch]$Thermal) {
     # Rebuild the original 26-file receipt independently, including the original
     # shortcut order. The application files are inert synthetic stand-ins.
     $legacy=@(
@@ -44,6 +44,7 @@ function New-StellarLegacyCopy([switch]$Room) {
         'Open.cmd','Stellar.ps1','example.json','Session.cs','Storage.cs','Desktop.cs'
     )
     if ($Room) {$legacy+=@('GameRoom.cs')}
+    if ($Thermal) {$legacy+=@('Thermal.cs')}
     [void][IO.Directory]::CreateDirectory($app)
     [void][IO.Directory]::CreateDirectory($menu)
     $lines=@('Stellar.Desktop/1')
@@ -196,6 +197,16 @@ Invoke-StellarKit UndoUpdate | Out-Null
 Assert-StellarFileText (Join-Path $app 'GameRoom.cs') 'earlier GameRoom.cs'
 if (Test-Path -LiteralPath (Join-Path $app 'Thermal.cs')) {throw 'Undo retained new code.'}
 Write-Output 'PASS previous Game Room package update and restore with layout intact'
+
+New-StellarFixture
+New-StellarLegacyCopy -Room -Thermal
+Invoke-StellarKit Update | Out-Null
+if (!(Test-Path -LiteralPath (Join-Path $app 'Gear.cs'))) {throw 'Gear update missing.'}
+Assert-StellarFileText (Join-Path $app 'Desktop.layout.json') 'original layout'
+Invoke-StellarKit UndoUpdate | Out-Null
+Assert-StellarFileText (Join-Path $app 'Thermal.cs') 'earlier Thermal.cs'
+if (Test-Path -LiteralPath (Join-Path $app 'Gear.cs')) {throw 'Undo retained gear code.'}
+Write-Output 'PASS temperature package update and restore with layout intact'
 
 New-StellarFixture
 Invoke-StellarKit Install | Out-Null
