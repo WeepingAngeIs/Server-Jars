@@ -282,10 +282,12 @@ try{
                 Disconnect();
                 foreach(var key in current.Keys.Where(k=>k=="CPU" || k.StartsWith("Fan ") ||
                         (k=="GPU" && vendorGpu)).ToArray()){
-                    current.Remove(key);Forget(key);
+                    // Preserve only the explicitly pinned CPU reference for a
+                    // comparison after the user chooses to reconnect.
+                    current.Remove(key);Forget(key,key=="CPU");
                 }
                 vendorGpu=false;
-                message="CPU session ended. Reconnect to read CPU and fans.";
+                message=baseline.ContainsKey("CPU")?"CPU pin kept. Reconnect to compare.":"CPU session ended. Reconnect to read CPU and fans.";
                 Draw();
             }
             void Disconnect(){
@@ -356,11 +358,12 @@ try{
             internal void Present(Dictionary<string,double> values){
                 current=new Dictionary<string,double>(values);
                 sampled=DateTime.Now.ToString("T");
-                foreach(string name in peak.Keys.Except(current.Keys).ToArray())Forget(name);
+                foreach(string name in peak.Keys.Except(current.Keys).ToArray())Forget(name,name=="CPU" && reader==null);
                 Draw();
             }
-            void Forget(string name){
-                peak.Remove(name);peakTimes.Remove(name);baseline.Remove(name);
+            void Forget(string name,bool keepPin=false){
+                peak.Remove(name);peakTimes.Remove(name);
+                if(!keepPin)baseline.Remove(name);
             }
             void Pin(){
                 if(stopped || busy)return;
@@ -379,6 +382,7 @@ try{
                 if(baseline.Count>0)parts.Add("Pinned "+pinned);
                 if(automatic && !app.IsActive)parts.Add("Live paused");
                 if(message!="")parts.Add(message);
+                else if(baseline.ContainsKey("CPU") && !current.ContainsKey("CPU"))parts.Add("Reconnect to compare CPU");
                 else if(current.Count>0 && baseline.Count==0)parts.Add("Pin to compare after playing");
                 status.Text=String.Join("   \u00b7   ",parts);
             }
@@ -439,7 +443,7 @@ try{
             void Draw(){
                 Describe();
                 pin.Content=baseline.Count>0?"Unpin":"Pin sample";
-                pin.IsEnabled=!busy && current.Count>0;
+                pin.IsEnabled=!busy && (current.Count>0 || baseline.Count>0);
                 pin.Background=B(baseline.Count>0?app.Selection:app.Surface);
                 units.Content=fahrenheit?"Use \u00b0C":"Use \u00b0F";
                 rows.Children.Clear();

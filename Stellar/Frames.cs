@@ -326,6 +326,7 @@ namespace Stellar {
             var host=new Grid();
             var margin=new Thickness(bar?4:9);
             if(prefs.Flowers && !bar)margin=new Thickness(13,menu?18:12,13,13);
+            if(prefs.Flowers && key==Tasks)margin=new Thickness(13,12,13,25);
             var panel=new Border {Child=content,Margin=margin,CornerRadius=new CornerRadius(14),
                 Background=B(Surface),Padding=bar?new Thickness(prefs.Flowers?31:4,4,prefs.Flowers?34:4,4):new Thickness(0)};
             if(bar && Depth)panel.Background=new LinearGradientBrush(B(Night?"#392C48":"#FFFAFE").Color,B(Night?"#21172D":"#FFDEEF").Color,90);

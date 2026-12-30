@@ -141,9 +141,10 @@ try{
     $type.GetMethod('Watch',$flags).Invoke($session,[object[]]@([Diagnostics.Process]::Start($info)))
     for($i=0;$i -lt 100 -and (Read-Field 'reader' $panel);$i++){Start-Sleep -Milliseconds 30;Update-Display}
     if((Read-Field 'reader' $panel) -or (Get-ItemByTag 'Thermal CPU 1').Text -ne 'Unavailable' -or
-        (Read-Field 'baseline' $panel).ContainsKey('CPU') -or (Read-Field 'peak' $panel).ContainsKey('Fan 1') -or
+        (Read-Field 'baseline' $panel)['CPU'] -ne 80 -or (Read-Field 'peak' $panel).ContainsKey('CPU') -or
+        (Read-Field 'baseline' $panel).ContainsKey('Fan 1') -or (Read-Field 'peak' $panel).ContainsKey('Fan 1') -or
         !(Read-Field 'baseline' $panel).ContainsKey('GPU') -or [ExampleGraphics]::Count -ne 1){throw 'Expired readings, extra sampling or GPU pin loss.'}
-    Write-Output 'PASS expired CPU session removes private channels without polling or losing driver readings'
+    Write-Output 'PASS expiration drops CPU and fan readings without polling, preserving only the CPU pin and driver readings'
     Invoke-HeatKey;Wait-Sample
     if((Read-Field 'temperatures') -ne $panel -or (Get-ItemByTag 'Thermal GPU load 3').Text -ne '-13 pp'){throw 'Keyboard refresh lost comparison.'}
     $checks=0
@@ -166,6 +167,8 @@ try{
     if([ExampleGraphics]::Count -ne 2 -or (Read-Field 'temperatures') -ne $panel){throw 'Scaling changed session or polled.'}
     Write-Output "PASS $checks pinned panel hit tests, three window sizes and four scales without rereading sensors"
     if((Get-ItemByTag 'Thermal CPU 1').Text -ne 'Unavailable' -or (Read-Field 'peak' $panel).ContainsKey('CPU')){throw 'Stale CPU retained.'}
+    $present.Invoke($panel,[object[]]@($synthetic));Update-Display
+    if((Get-ItemByTag 'Thermal CPU 3').Text -notlike '-18 *' -or (Get-ItemByTag 'Thermal CPU 2').Text -notlike '158 *'){throw 'CPU pin or peak incorrect after reconnect.'}
     Invoke-PanelButton 'Pin temperatures'
     if((Read-Field 'baseline' $panel).Count -or (Find-Element $w 'Thermal GPU 3')){throw 'Unpin retained comparison.'}
     Write-Output 'PASS signed changes, peak reset, tool switching, keyboard refresh and unpin'
